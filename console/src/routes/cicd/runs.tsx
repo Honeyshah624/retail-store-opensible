@@ -8,6 +8,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { formatSyncTime } from "@/lib/format-time";
 
 type RunStep = {
   stage_name: string;
@@ -30,12 +31,18 @@ type PipelineRun = {
   steps?: RunStep[];
 };
 
+type PipelineSummary = {
+  id: string;
+  name: string;
+};
+
 export const Route = createFileRoute("/cicd/runs")({
   component: CicdRunsPage,
 });
 
 function CicdRunsPage() {
   const [runs, setRuns] = useState<PipelineRun[]>([]);
+  const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
   const [selectedRun, setSelectedRun] = useState<PipelineRun | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -45,18 +52,33 @@ function CicdRunsPage() {
   const params = new URLSearchParams(window.location.search);
   const requestedRunId = params.get("run_id");
 
+  const getPipelineName = (pipelineId: string): string => {
+    const pipeline = pipelines.find((item) => item.id === pipelineId);
+    return pipeline?.name ?? "Unknown Pipeline";
+  };
+
+  const getShortPipelineName = (pipelineId: string): string => {
+    const name = getPipelineName(pipelineId);
+
+    if (/destroy/i.test(name)) return "Destroy";
+    if (/deploy|end-to-end/i.test(name)) return "Deployment";
+
+    return name;
+  };
+
   const loadRuns = async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const result = await api<{ runs: PipelineRun[] }>(
-        "GET",
-        "/api/cicd/runs"
-      );
+      const [runsResult, pipelinesResult] = await Promise.all([
+        api<{ runs: PipelineRun[] }>("GET", "/api/cicd/runs"),
+        api<{ pipelines: PipelineSummary[] }>("GET", "/api/cicd/pipelines"),
+      ]);
 
-      const list = result.runs ?? [];
+      const list = runsResult.runs ?? [];
       setRuns(list);
+      setPipelines(pipelinesResult.pipelines ?? []);
 
       if (requestedRunId) {
         const requested = list.find((r) => r.id === requestedRunId);
@@ -207,15 +229,21 @@ function CicdRunsPage() {
                 onClick={() => loadRun(run.id)}
                 className="w-full text-left border-b last:border-b-0 p-4 hover:bg-[var(--color-muted)]"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium">
-                    Run #{run.run_number}
-                  </span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-medium">
+                      {getShortPipelineName(run.pipeline_id)} — Run #{run.run_number}
+                    </div>
+
+                    <div className="mt-1 text-xs text-[var(--color-muted-foreground)]">
+                      {formatSyncTime(run.created_at)}
+                    </div>
+                  </div>
 
                   <StatusBadge status={run.status} />
                 </div>
 
-                <div className="text-xs mt-1 text-[var(--color-muted-foreground)] break-all">
+                <div className="mt-2 truncate text-xs text-[var(--color-muted-foreground)]">
                   {run.id}
                 </div>
               </button>
@@ -234,8 +262,11 @@ function CicdRunsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h2 className="font-semibold text-lg">
-                      Run #{selectedRun.run_number}
+                      {getShortPipelineName(selectedRun.pipeline_id)} — Run #{selectedRun.run_number}
                     </h2>
+                    <div className="text-xs text-[var(--color-muted-foreground)]">
+                      {formatSyncTime(selectedRun.created_at)}
+                    </div>
                     <div className="text-sm text-[var(--color-muted-foreground)]">
                       {selectedRun.id}
                     </div>

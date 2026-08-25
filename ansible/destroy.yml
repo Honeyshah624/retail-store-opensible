@@ -4,20 +4,25 @@
   connection: local
   gather_facts: false
 
-  vars:
-    aws_region: ap-south-1
-    eks_cluster_name: retail-store-dev-eks
-    app_dir: /workspace/opensible/retail-store-sample-app/src/app
-    cleanup_timeout_seconds: 900
-
   tasks:
+    - name: Validate required cleanup configuration
+      ansible.builtin.assert:
+        that:
+          - aws_region | length > 0
+          - eks_cluster_name | length > 0
+          - retail_store_app_dir | length > 0
+          - cleanup_timeout_seconds | int > 0
+          - cleanup_retry_delay_seconds | int > 0
+          - lookup('ansible.builtin.env', 'OPENSIBLE_WORKSPACE_ROOT') | length > 0
+        fail_msg: "Required Retail Store cleanup configuration is missing from group_vars/all.yml or the worker environment."
+
     - name: Remove Kubernetes workloads and AWS load balancers
       ansible.builtin.shell: |
         set -euo pipefail
 
         region={{ aws_region | quote }}
         cluster_name={{ eks_cluster_name | quote }}
-        app_dir={{ app_dir | quote }}
+        app_dir={{ retail_store_app_dir | quote }}
         cleanup_timeout={{ cleanup_timeout_seconds | int }}
         declare -A subnet_ids=()
         declare -A security_group_ids=()
@@ -239,7 +244,7 @@
               echo "Timed out deleting load-balancer security group: $security_group_id" >&2
               exit 1
             fi
-            sleep 10
+            sleep {{ cleanup_retry_delay_seconds | int }}
           done
         done
       args:

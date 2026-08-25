@@ -71,6 +71,7 @@ services:
       TZ: Asia/Phnom_Penh
       WORKER_SERVER_URL: http://opensible-server:5000
       WORKER_REGISTRATION_SECRET: ${WORKER_REGISTRATION_SECRET}
+      OPENSIBLE_WORKSPACE_ROOT: /workspace/opensible
 
     volumes:
       - opensible-data:/app/data

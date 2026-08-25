@@ -1,13 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { FolderKanban, Cloud, BookOpen, Plus, ArrowRight, Activity, Layers } from "lucide-react";
+import { FolderKanban, Cloud, BookOpen, Plus, ArrowRight, Activity, Layers, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Breadcrumbs } from "@/components/app-shell/Breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge, statusToVariant } from "@/components/ui/badge";
 import { api } from "@/lib/api";
-import { useProjects } from "@/lib/project";
+import { useProjects, type Project } from "@/lib/project";
 import { NewProjectDialog } from "@/components/project/NewProjectDialog";
 import { useT } from "@/lib/i18n";
 
@@ -16,11 +18,17 @@ export const Route = createFileRoute("/dashboard")({ component: Dashboard });
 type StackRow = { name: string; provider?: string; last_status?: string; updated_at?: number };
 type Run = { run_id: string; stack: string; action: string; status: string; mtime?: number };
 type Playbook = { id: string; name?: string };
+type StatusRecord = { status?: string };
+
+const ACTIVE_STATUSES = new Set(["QUEUED", "PENDING", "RUNNING", "WAITING_APPROVAL"]);
 
 function Dashboard() {
   const t = useT();
-  const { projects, current, currentId, loading: projectsLoading } = useProjects();
+  const { projects, current, currentId, reload: reloadProjects, loading: projectsLoading } = useProjects();
   const [createOpen, setCreateOpen] = useState(false);
+  const [checkingProjectId, setCheckingProjectId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const stacksQ = useQuery({
     queryKey: ["cloud", "stacks", currentId],
@@ -47,6 +55,73 @@ function Dashboard() {
 
   const activeProjects = projects.filter(p => !p.archived && !p.isArchived).length;
   const runningCount = runs.filter(r => r.status === "running" || r.status === "queued").length;
+
+  async function canDeleteProject(project: Project): Promise<boolean> {
+    if (project.id === currentId) {
+      toast.error("The active project cannot be deleted. Select another project first.");
+      return false;
+    }
+
+    const projectHeaders = { "X-Project-Id": project.id };
+
+    try {
+      const [stackResult, pipelineRunResult, executionResult] = await Promise.all([
+        api<{ stacks?: StackRow[] }>("GET", "/api/cloud/stacks", undefined, { headers: projectHeaders }),
+        api<{ runs?: StatusRecord[] }>("GET", "/api/cicd/runs", undefined, { headers: projectHeaders }),
+        api<{ executions?: StatusRecord[] }>("GET", "/api/executions?limit=200", undefined, { headers: projectHeaders }),
+      ]);
+
+      const projectStacks = stackResult.stacks ?? [];
+      if (projectStacks.length > 0) {
+        toast.error(
+          `Cannot delete '${project.name}': remove or safely destroy its ${projectStacks.length} cloud stack(s) first.`,
+        );
+        return false;
+      }
+
+      const activeRuns = [
+        ...(pipelineRunResult.runs ?? []),
+        ...(executionResult.executions ?? []),
+      ].filter((item) => ACTIVE_STATUSES.has(String(item.status ?? "").toUpperCase()));
+
+      if (activeRuns.length > 0) {
+        toast.error(
+          `Cannot delete '${project.name}': ${activeRuns.length} execution(s) are still active.`,
+        );
+        return false;
+      }
+
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to verify whether the project is safe to delete.");
+      return false;
+    }
+  }
+
+  async function prepareProjectDelete(project: Project) {
+    setCheckingProjectId(project.id);
+    const safe = await canDeleteProject(project);
+    setCheckingProjectId(null);
+    if (safe) setDeleteTarget(project);
+  }
+
+  async function deleteProject() {
+    if (!deleteTarget) return;
+
+    setDeleteBusy(true);
+    try {
+      if (!(await canDeleteProject(deleteTarget))) return;
+
+      await api("DELETE", `/api/projects/${encodeURIComponent(deleteTarget.id)}`);
+      toast.success(`Project '${deleteTarget.name}' was permanently deleted.`);
+      setDeleteTarget(null);
+      await reloadProjects();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Project deletion failed.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -144,7 +219,22 @@ function Dashboard() {
                       <div className="text-sm font-medium truncate">{p.name}</div>
                       {p.description && <div className="text-xs text-[var(--color-muted-foreground)] truncate">{p.description}</div>}
                     </div>
-                    {p.id === currentId && <Badge variant="success" className="shrink-0">{t("common.active")}</Badge>}
+                    {p.id === currentId ? (
+                      <Badge variant="success" className="shrink-0">{t("common.active")}</Badge>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 text-[var(--color-muted-foreground)] hover:text-[var(--color-destructive)]"
+                        onClick={() => prepareProjectDelete(p)}
+                        disabled={checkingProjectId === p.id}
+                        aria-label={`Delete ${p.name}`}
+                        title="Delete inactive project"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -154,6 +244,22 @@ function Dashboard() {
       </div>
 
       <NewProjectDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Delete inactive project permanently?"
+        description={deleteTarget ? (
+          <>
+            Project <span className="font-semibold text-[var(--color-foreground)]">{deleteTarget.name}</span> and its
+            configuration, pipelines, secrets, state, and history will be permanently removed. This does not destroy
+            AWS resources.
+          </>
+        ) : undefined}
+        confirmLabel="Delete permanently"
+        variant="destructive"
+        busy={deleteBusy}
+        onConfirm={deleteProject}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

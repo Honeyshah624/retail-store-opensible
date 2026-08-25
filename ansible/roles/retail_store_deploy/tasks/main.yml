@@ -11,10 +11,14 @@
 
 - name: Update EKS kubeconfig
   ansible.builtin.command:
-    cmd: >
-      aws eks update-kubeconfig
-      --region ap-south-1
-      --name retail-store-dev-eks
+    argv:
+      - aws
+      - eks
+      - update-kubeconfig
+      - --region
+      - "{{ aws_region }}"
+      - --name
+      - "{{ eks_cluster_name }}"
   changed_when: false
 
 - name: Verify EKS nodes
@@ -44,7 +48,7 @@
 
 - name: Verify Retail Store Helmfile exists
   ansible.builtin.stat:
-    path: /workspace/opensible/retail-store-sample-app/src/app/helmfile.yaml
+    path: "{{ retail_store_app_dir }}/helmfile.yaml"
   register: retail_helmfile
 
 - name: Fail if Retail Store Helmfile is missing
@@ -55,7 +59,7 @@
 - name: Deploy Retail Store using Helmfile
   ansible.builtin.command:
     cmd: helmfile apply
-    chdir: /workspace/opensible/retail-store-sample-app/src/app
+    chdir: "{{ retail_store_app_dir }}"
   register: helmfile_result
 
 - name: Display Helmfile output
@@ -66,16 +70,16 @@
   ansible.builtin.command:
     cmd: >
       kubectl wait
-      -n default
+      -n {{ kubernetes_namespace | quote }}
       --for=condition=available
       deployment
       --all
-      --timeout=15m
+      --timeout={{ pod_ready_timeout }}
   changed_when: false
 
 - name: Get Retail Store pods
   ansible.builtin.command:
-    cmd: kubectl get pods -n default
+    cmd: "kubectl get pods -n {{ kubernetes_namespace | quote }}"
   register: retail_pods
   changed_when: false
 
@@ -85,7 +89,7 @@
 
 - name: Get Retail Store services
   ansible.builtin.command:
-    cmd: kubectl get svc -n default
+    cmd: "kubectl get svc -n {{ kubernetes_namespace | quote }}"
   register: retail_services
   changed_when: false
 
@@ -101,13 +105,13 @@
       - svc
       - ui
       - -n
-      - default
+      - "{{ kubernetes_namespace }}"
       - -o
       - "jsonpath={.status.loadBalancer.ingress[0].hostname}"
   register: ui_hostname
   changed_when: false
-  retries: 60
-  delay: 10
+  retries: "{{ load_balancer_retries | int }}"
+  delay: "{{ load_balancer_retry_delay_seconds | int }}"
   until: ui_hostname.stdout | trim | length > 0
 
 - name: Display Retail Store application URL

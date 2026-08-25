@@ -1,7 +1,7 @@
 # Sample values. The wizard overwrites this file on every save.
 env          = "dev"
 project_name = "opensible-demo"
-region       = "us-east-1"
+region       = "ap-south-1"
 
 kubernetes_version = "1.30"
 

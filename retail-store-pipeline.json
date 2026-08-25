@@ -1,7 +1,5 @@
 {
   "name": "Retail Store EKS End-to-End",
-  "git_repo": "https://github.com/Honeyshah624/retail-store-opensible.git",
-  "git_branch": "main",
   "trigger_config": {
     "type": "manual"
   },

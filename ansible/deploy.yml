@@ -4,13 +4,17 @@
   connection: local
   gather_facts: false
 
-  vars:
-    aws_region: ap-south-1
-    eks_cluster_name: retail-store-dev-eks
-    namespace: default
-    app_dir: /workspace/opensible/retail-store-sample-app/src/app
-
   tasks:
+
+    - name: Validate required deployment configuration
+      ansible.builtin.assert:
+        that:
+          - aws_region | length > 0
+          - eks_cluster_name | length > 0
+          - kubernetes_namespace | length > 0
+          - retail_store_app_dir | length > 0
+          - lookup('ansible.builtin.env', 'OPENSIBLE_WORKSPACE_ROOT') | length > 0
+        fail_msg: "Required Retail Store deployment configuration is missing from group_vars/all.yml or the worker environment."
 
     - name: Verify AWS credentials
       ansible.builtin.command:
@@ -67,12 +71,12 @@
 
     - name: Verify application directory
       ansible.builtin.stat:
-        path: "{{ app_dir }}/helmfile.yaml"
+        path: "{{ retail_store_app_dir }}/helmfile.yaml"
       register: helmfile_path
 
     - name: Fail when Helmfile does not exist
       ansible.builtin.fail:
-        msg: "helmfile.yaml not found in {{ app_dir }}"
+        msg: "helmfile.yaml not found in {{ retail_store_app_dir }}"
       when: not helmfile_path.stat.exists
 
 
@@ -82,7 +86,7 @@
           - helmfile
           - apply
       args:
-        chdir: "{{ app_dir }}"
+        chdir: "{{ retail_store_app_dir }}"
       register: helmfile_apply
       changed_when: true
 
@@ -98,7 +102,7 @@
           - get
           - pods
           - -n
-          - "{{ namespace }}"
+          - "{{ kubernetes_namespace }}"
           - -o
           - wide
       register: pods
@@ -118,8 +122,8 @@
           - pod
           - --all
           - -n
-          - "{{ namespace }}"
-          - --timeout=600s
+          - "{{ kubernetes_namespace }}"
+          - "--timeout={{ pod_ready_timeout }}"
       register: pod_wait
       changed_when: false
 
@@ -131,7 +135,7 @@
           - get
           - svc
           - -n
-          - "{{ namespace }}"
+          - "{{ kubernetes_namespace }}"
           - -o
           - wide
       register: services
@@ -146,10 +150,10 @@
       ansible.builtin.shell: |
         set -o pipefail
 
-        for attempt in $(seq 1 60); do
+        for attempt in $(seq 1 {{ load_balancer_retries | int }}); do
 
           HOSTNAME=$(kubectl get svc \
-            -n "{{ namespace }}" \
+            -n "{{ kubernetes_namespace }}" \
             -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.status.loadBalancer.ingress[0].hostname}{"\n"}{end}' \
             | head -1)
 
@@ -159,7 +163,7 @@
           fi
 
           IP=$(kubectl get svc \
-            -n "{{ namespace }}" \
+            -n "{{ kubernetes_namespace }}" \
             -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.status.loadBalancer.ingress[0].ip}{"\n"}{end}' \
             | head -1)
 
@@ -169,7 +173,7 @@
           fi
 
           echo "Waiting for LoadBalancer address..." >&2
-          sleep 10
+          sleep {{ load_balancer_retry_delay_seconds | int }}
 
         done
 
