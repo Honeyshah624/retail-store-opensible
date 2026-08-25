@@ -1,8 +1,7 @@
 {
   "name": "Retail Store EKS Destroy",
   "description": "Safely destroy the Retail Store EKS infrastructure through OpenSible with manual approval",
-  "git_repo": "https://github.com/Honeyshah624/retail-store-opensible.git",
-  "git_branch": "main",
+
   "trigger_config": {
     "type": "manual"
   },
