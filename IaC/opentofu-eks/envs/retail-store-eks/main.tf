@@ -1,3 +1,4 @@
+# Retail Store EKS infrastructure resources.
 locals {
   name_prefix = "${var.project_name}-${var.env}"
   base_tags = merge({

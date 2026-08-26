@@ -1,7 +1,5 @@
-# AWS provider. Credentials are supplied via credentials.auto.tfvars (chmod 600)
-# rendered by the OpenSible backend from the encrypted secret store.
+# AWS provider. Credentials come from the standard AWS credential chain
+# (prefer an IAM role in production); no access keys are stored in IaC code.
 provider "aws" {
-  region     = var.region
-  access_key = var.aws_access_key
-  secret_key = var.aws_secret_key
+  region = var.region
 }

@@ -75,6 +75,7 @@ services:
 
     volumes:
       - opensible-data:/app/data
+      - ./IaC:/app/IaC:ro
       - ./ssh-keys:/root/.ssh:ro
       - ~/.aws:/root/.aws:ro
       - ~/.kube:/root/.kube

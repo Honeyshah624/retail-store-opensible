@@ -1,8 +1,9 @@
 terraform {
-  # Local backend by default — state persists inside this stack directory
-  # under the mounted data volume. Switch to remote state (S3) by replacing
-  # this block and providing backend.hcl.
-  backend "local" {
-    path = "terraform.tfstate"
+  backend "s3" {
+    bucket         = "opensible-tofu-state-588804759102-ap-south-1"
+    key            = "retail-store/dev/terraform.tfstate"
+    region         = "ap-south-1"
+    encrypt        = true
+    dynamodb_table = "opensible-tofu-locks"
   }
 }

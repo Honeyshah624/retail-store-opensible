@@ -1,4 +1,4 @@
-# EKS OpenTofu template (Amazon Elastic Kubernetes Service)
+# Retail Store EKS OpenTofu environment
 
 Managed by the OpenSible **Cloud Provisioning** wizard. Copied into each stack
 directory under `envs/<stack>/`.
@@ -9,8 +9,9 @@ directory under `envs/<stack>/`.
 - `versions.tf` — Terraform / provider version pins.
 - `main.tf` — VPC (2+ public subnets across AZs), IGW, IAM roles for cluster
   and nodes, EKS control plane, and managed node groups.
-- `backend.tf` — local backend (edit + `backend.hcl` for S3 remote state).
-- `credentials.auto.tfvars.example` — sample for the encrypted API keys.
+- `backend.tf` — encrypted, versioned S3 state with DynamoDB locking.
+- `.terraform.lock.hcl` — committed provider selections for repeatable runs.
+- AWS authentication uses the standard credential chain; prefer an IAM role.
 
 ## Scope
 EKS control plane + managed node groups on a public VPC. Extendable to

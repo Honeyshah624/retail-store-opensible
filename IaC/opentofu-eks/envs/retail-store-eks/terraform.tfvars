@@ -1,4 +1,4 @@
-# Sample values. The wizard overwrites this file on every save.
+# Retail Store EKS development values. The wizard overwrites this file on every save.
 env          = "dev"
 project_name = "retail-store"
 region       = "ap-south-1"
@@ -11,7 +11,11 @@ availability_zones  = []
 
 endpoint_public_access  = true
 endpoint_private_access = false
-public_access_cidrs     = ["182.76.141.104/29, 115.112.142.32/29, 14.97.73.248/29"]
+public_access_cidrs = [
+  "182.76.141.104/29",
+  "115.112.142.32/29",
+  "14.97.73.248/29",
+]
 
 create_iam_roles          = true
 existing_cluster_role_arn = ""

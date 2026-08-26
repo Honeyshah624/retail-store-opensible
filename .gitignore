@@ -52,7 +52,6 @@ kubeconfig.*
 # OpenTofu / Terraform
 # ------------------------------------------------------------
 **/.terraform/
-**/.terraform.lock.hcl
 
 **/*.tfstate
 **/*.tfstate.*

@@ -1,15 +1,4 @@
-variable "aws_access_key" {
-  type        = string
-  sensitive   = true
-  description = "AWS access key ID."
-}
-
-variable "aws_secret_key" {
-  type        = string
-  sensitive   = true
-  description = "AWS secret access key."
-}
-
+# Retail Store EKS input variables.
 variable "env" {
   type        = string
   description = "Short environment tag (dev / sit / prod)."

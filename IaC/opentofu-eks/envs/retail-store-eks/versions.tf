@@ -1,3 +1,4 @@
+# Retail Store EKS tool and provider constraints.
 terraform {
   required_version = ">= 1.3.0"
   required_providers {
