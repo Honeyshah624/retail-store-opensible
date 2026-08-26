@@ -73,7 +73,7 @@
           "name": "Deploy Retail Store",
           "type": "ansible",
           "config": {
-            "playbook_path": "ansible/deploy.yml",
+            "playbook_path": "playbooks/retail-store-deploy.yml",
             "inventory_files": [
               "inventory.yml"
             ],
