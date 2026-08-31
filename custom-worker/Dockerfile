@@ -1,4 +1,4 @@
-FROM docker.io/ossopensible/opensible-worker:latest
+FROM docker.io/ossopensible/opensible-worker@sha256:787bae7c88ad525655f3652c98d15c9b6050fc63b6dbe6bd70ac9f80748c7751
 
 USER root
 
@@ -18,8 +18,9 @@ RUN apt-get update && \
 # --------------------------------------------------
 # AWS CLI v2
 # --------------------------------------------------
+ARG AWS_CLI_VERSION=2.36.20
 RUN curl -fsSL \
-    "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" \
+    "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-${AWS_CLI_VERSION}.zip" \
     -o /tmp/awscliv2.zip && \
     unzip -q /tmp/awscliv2.zip -d /tmp && \
     /tmp/aws/install && \
@@ -28,7 +29,8 @@ RUN curl -fsSL \
 # --------------------------------------------------
 # kubectl
 # --------------------------------------------------
-RUN KUBECTL_VERSION="$(curl -L -s https://dl.k8s.io/release/stable.txt)" && \
+ARG KUBECTL_VERSION=v1.36.3
+RUN test -n "${KUBECTL_VERSION}" && \
     curl -fsSL \
     "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" \
     -o /usr/local/bin/kubectl && \
@@ -37,7 +39,8 @@ RUN KUBECTL_VERSION="$(curl -L -s https://dl.k8s.io/release/stable.txt)" && \
 # --------------------------------------------------
 # Helm
 # --------------------------------------------------
-RUN HELM_VERSION="v3.18.6" && \
+ARG HELM_VERSION=v3.18.6
+RUN test -n "${HELM_VERSION}" && \
     curl -fsSL \
     "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" \
     -o /tmp/helm.tar.gz && \
@@ -49,7 +52,8 @@ RUN HELM_VERSION="v3.18.6" && \
 # --------------------------------------------------
 # Helmfile
 # --------------------------------------------------
-RUN HELMFILE_VERSION="0.171.0" && \
+ARG HELMFILE_VERSION=0.171.0
+RUN test -n "${HELMFILE_VERSION}" && \
     curl -fsSL \
     "https://github.com/helmfile/helmfile/releases/download/v${HELMFILE_VERSION}/helmfile_${HELMFILE_VERSION}_linux_amd64.tar.gz" \
     -o /tmp/helmfile.tar.gz && \
@@ -61,7 +65,12 @@ RUN HELMFILE_VERSION="0.171.0" && \
 #--------------------------------------------------
 # Helm Diff Plugin - required by Helmfile apply
 # --------------------------------------------------
-RUN helm plugin install https://github.com/databus23/helm-diff
+ARG HELM_DIFF_VERSION=v3.15.11
+RUN helm plugin install https://github.com/databus23/helm-diff --version "${HELM_DIFF_VERSION}"
+
+# The production Compose file does not mount source code from the host.
+# Include the OpenTofu modules/templates required by worker executions.
+COPY IaC /app/IaC
 
 
 # --------------------------------------------------
