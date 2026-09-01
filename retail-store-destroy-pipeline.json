@@ -46,6 +46,22 @@
       ]
     },
     {
+      "name": "AWS EKS Dependency Cleanup",
+      "steps": [
+        {
+          "name": "Remove EKS Node Groups and Network Dependencies",
+          "type": "ansible",
+          "config": {
+            "playbook_path": "playbooks/retail-store-eks-dependency-cleanup.yml",
+            "inventory_files": [
+              "inventory.yml"
+            ],
+            "stage": "apply"
+          }
+        }
+      ]
+    },
+    {
       "name": "OpenTofu Destroy",
       "steps": [
         {

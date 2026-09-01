@@ -13,3 +13,4 @@ load_balancer_retries: 60
 load_balancer_retry_delay_seconds: 10
 cleanup_timeout_seconds: 900
 cleanup_retry_delay_seconds: 10
+eks_dependency_cleanup_timeout_seconds: 1500
