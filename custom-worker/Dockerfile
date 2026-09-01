@@ -72,6 +72,25 @@ RUN test -n "${HELMFILE_VERSION}" && \
     chmod +x /usr/local/bin/helmfile && \
     rm -f /tmp/helmfile.tar.gz
 
+# --------------------------------------------------
+# Conftest / Open Policy Agent - Policy as Code
+# --------------------------------------------------
+ARG CONFTEST_VERSION=0.68.2
+RUN test -n "${CONFTEST_VERSION}" && \
+    curl -fsSL \
+    "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
+    -o /tmp/conftest.tar.gz && \
+    curl -fsSL \
+    "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/checksums.txt" \
+    -o /tmp/conftest-checksums.txt && \
+    cd /tmp && \
+    grep " conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz$" conftest-checksums.txt \
+      | sed "s#conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz#conftest.tar.gz#" \
+      | sha256sum -c - && \
+    tar -xzf /tmp/conftest.tar.gz -C /usr/local/bin conftest && \
+    chmod +x /usr/local/bin/conftest && \
+    rm -f /tmp/conftest.tar.gz /tmp/conftest-checksums.txt
+
 #--------------------------------------------------
 # Helm Diff Plugin - required by Helmfile apply
 # --------------------------------------------------
@@ -92,6 +111,7 @@ COPY --from=worker-build /out/opensible-worker /usr/local/bin/opensible-worker
 RUN aws --version && \
     kubectl version --client && \
     ansible-playbook --version && \
+    conftest --version && \
     helm version && \
     helmfile --version && \
     helm diff version

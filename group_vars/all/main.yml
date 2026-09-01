@@ -4,6 +4,7 @@ aws_region: ap-south-1
 infrastructure_project_name: retail-store
 deployment_environment: dev
 eks_cluster_name: "{{ infrastructure_project_name }}-{{ deployment_environment }}-eks"
+opentofu_stack_name: retail-store-eks
 kubernetes_namespace: default
 
 retail_store_app_dir: "{{ lookup('ansible.builtin.env', 'OPENSIBLE_WORKSPACE_ROOT') }}/retail-store-sample-app/src/app"

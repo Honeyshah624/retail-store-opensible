@@ -44,6 +44,22 @@
       ]
     },
     {
+      "name": "Policy as Code",
+      "steps": [
+        {
+          "name": "Validate OpenTofu Plan Against OPA Policies",
+          "type": "ansible",
+          "config": {
+            "playbook_path": "playbooks/retail-store-policy-check.yml",
+            "inventory_files": [
+              "inventory.yml"
+            ],
+            "stage": "apply"
+          }
+        }
+      ]
+    },
+    {
       "name": "Manual Approval",
       "steps": [
         {

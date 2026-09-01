@@ -1,0 +1,60 @@
+---
+- name: Enforce infrastructure Policy as Code before approval
+  hosts: local
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Validate policy-check configuration
+      ansible.builtin.assert:
+        that:
+          - opentofu_stack_name | length > 0
+        fail_msg: "opentofu_stack_name is required in group_vars/all/main.yml."
+
+    - name: Evaluate the saved OpenTofu plan with Conftest and OPA
+      ansible.builtin.shell: |
+        set -euo pipefail
+
+        # The worker launches Ansible with the OpenSible project directory as
+        # its working directory. Use the real process directory instead of the
+        # inherited PWD environment variable, which may still point elsewhere.
+        project_dir=$(pwd -P)
+        stack_name={{ opentofu_stack_name | quote }}
+        stack_dir="$project_dir/stacks/envs/$stack_name"
+        policy_dir="$project_dir/repo/policies/opentofu"
+        plan_file="$stack_dir/tfplan"
+        plan_json=$(mktemp /tmp/opensible-tfplan.XXXXXX.json)
+        trap 'rm -f "$plan_json"' EXIT
+
+        command -v tofu >/dev/null 2>&1 || {
+          echo "OpenTofu is not installed in the selected OpenSible worker." >&2
+          exit 1
+        }
+        command -v conftest >/dev/null 2>&1 || {
+          echo "Conftest is not installed in the selected OpenSible worker." >&2
+          exit 1
+        }
+        [[ -f "$plan_file" ]] || {
+          echo "Saved OpenTofu plan not found: $plan_file" >&2
+          echo "Run the OpenTofu Plan stage before Policy as Code." >&2
+          exit 1
+        }
+        [[ -d "$policy_dir" ]] || {
+          echo "Policy directory not found: $policy_dir" >&2
+          exit 1
+        }
+
+        echo "Converting the approved OpenTofu plan candidate to JSON..."
+        tofu -chdir="$stack_dir" show -json "$plan_file" > "$plan_json"
+
+        echo "Evaluating policies from: $policy_dir"
+        conftest test "$plan_json" \
+          --parser json \
+          --policy "$policy_dir" \
+          --namespace main \
+          --output table
+
+        echo "Policy as Code check passed. The plan is eligible for manual approval."
+      args:
+        executable: /bin/bash
+      changed_when: false
