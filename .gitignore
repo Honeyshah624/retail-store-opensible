@@ -192,8 +192,6 @@ tfplan
 # Local environment files
 .env
 
-# Sanitized production configuration template (contains no real secrets)
-!.env.production.example
 .env.*
 !.env.example
 
@@ -233,6 +231,3 @@ coverage.out
 
 # Ansible retry files
 *.retry
-
-# Sanitized production configuration template (contains no real secrets)
-!.env.production.example
