@@ -886,10 +886,12 @@ def _tofu_cmd(action: str) -> List[str]:
         ]
 
     if action == "drift":
+        # A normal plan refreshes remote objects and compares them with the
+        # declared configuration. A refresh-only plan can expose changes in
+        # provider-computed attributes that require no configuration update.
         return [
             "tofu",
             "plan",
-            "-refresh-only",
             "-input=false",
             "-no-color",
             "-detailed-exitcode",

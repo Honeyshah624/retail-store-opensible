@@ -60,6 +60,9 @@ services:
   # OpenSible Worker
   # ============================================================
   opensible-worker:
+    build:
+      context: .
+      dockerfile: custom-worker/Dockerfile
     image: opensible-worker-eks:local
     container_name: opensible-worker
     restart: unless-stopped

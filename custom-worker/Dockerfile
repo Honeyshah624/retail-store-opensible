@@ -1,3 +1,13 @@
+# Build the repository worker so local reliability fixes are included in the
+# image instead of inheriting only the upstream binary.
+FROM golang:1.22-bookworm AS worker-build
+WORKDIR /src
+COPY worker/go.mod worker/go.sum* ./
+RUN go mod download
+COPY worker/ ./
+RUN CGO_ENABLED=0 go test ./... && \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/opensible-worker ./cmd/worker
+
 FROM docker.io/ossopensible/opensible-worker@sha256:787bae7c88ad525655f3652c98d15c9b6050fc63b6dbe6bd70ac9f80748c7751
 
 USER root
@@ -71,6 +81,9 @@ RUN helm plugin install https://github.com/databus23/helm-diff --version "${HELM
 # The production Compose file does not mount source code from the host.
 # Include the OpenTofu modules/templates required by worker executions.
 COPY IaC /app/IaC
+
+# Replace the upstream worker with the version built from this repository.
+COPY --from=worker-build /out/opensible-worker /usr/local/bin/opensible-worker
 
 
 # --------------------------------------------------

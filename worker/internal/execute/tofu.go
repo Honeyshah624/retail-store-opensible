@@ -88,10 +88,13 @@ func tofuArgs(action string) ([]string, error) {
 		}, nil
 
 	case "drift":
+		// A normal plan refreshes remote objects and compares them with the
+		// declared configuration. Using -refresh-only here can report
+		// provider-computed attributes as drift even when the configuration
+		// requires no change.
 		return []string{
 			"tofu",
 			"plan",
-			"-refresh-only",
 			"-input=false",
 			"-no-color",
 			"-detailed-exitcode",
@@ -460,6 +463,31 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 			continue
 		}
 		env = append(env, k+"="+fmt.Sprint(v))
+	}
+
+	// A stacks Git pull intentionally contains source files only, so the
+	// provider cache may not exist on a fresh worker. Make standalone drift
+	// checks self-contained instead of requiring users to run Init manually.
+	if strings.EqualFold(action, "drift") {
+		initArgs := []string{"tofu", "init", "-input=false", "-no-color", "-reconfigure"}
+		sendLog(fmt.Sprintf("[drift] preparing backend and providers\n$ %s\n\n", strings.Join(initArgs, " ")))
+		initCmd := exec.Command(initArgs[0], initArgs[1:]...)
+		initCmd.Dir = stackDir
+		initCmd.Env = env
+		initOutput, initErr := initCmd.CombinedOutput()
+		if len(initOutput) > 0 {
+			sendLog(string(initOutput))
+		}
+		if initErr != nil {
+			rc := 1
+			if exitErr, ok := initErr.(*exec.ExitError); ok {
+				rc = exitErr.ExitCode()
+			}
+			sendLog("\n[drift] initialization failed; drift comparison was not run.\n")
+			returnCode = &rc
+			return
+		}
+		sendLog("\n[drift] initialization complete; comparing configuration with AWS.\n")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
