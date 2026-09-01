@@ -13,8 +13,9 @@
           - eks_cluster_name | length > 0
           - kubernetes_namespace | length > 0
           - retail_store_app_dir | length > 0
+          - retail_store_database_password | default('') | length > 0
           - lookup('ansible.builtin.env', 'OPENSIBLE_WORKSPACE_ROOT') | length > 0
-        fail_msg: "Required Retail Store deployment configuration is missing from group_vars/all.yml or the worker environment."
+        fail_msg: "Required Retail Store deployment configuration or encrypted database password is missing from group_vars/all/."
 
     - name: Verify AWS credentials
       ansible.builtin.command:
@@ -87,12 +88,15 @@
           - apply
       args:
         chdir: "{{ retail_store_app_dir }}"
+      environment:
+        RANDOM_PASSWORD: "{{ retail_store_database_password }}"
       register: helmfile_apply
       changed_when: true
+      no_log: true
 
-    - name: Show Helmfile deployment output
+    - name: Confirm Helmfile deployment
       ansible.builtin.debug:
-        var: helmfile_apply.stdout_lines
+        msg: "Helmfile deployment completed successfully; sensitive output is hidden."
 
 
     - name: Get deployed pods
