@@ -416,7 +416,7 @@ function StackDetail() {
             </CardTitle>
             <p className="text-xs text-[var(--color-muted-foreground)] mt-1 max-w-xl">
               Compares the live infrastructure against this stack's recorded state using a read-only
-              <code className="mx-1 font-mono">tofu plan -refresh-only</code>
+              <code className="mx-1 font-mono">tofu plan -detailed-exitcode</code>
               check. It never modifies infrastructure or writes state. Disabled by default.
             </p>
           </div>
@@ -457,7 +457,7 @@ function StackDetail() {
               </div>
               <div className="text-xs text-[var(--color-muted-foreground)]">
                 {drift?.status === "drifted"
-                  ? "The live infrastructure no longer matches state. Run Refresh State to reconcile state, or Apply to push your code back onto the infrastructure."
+                  ? "The live infrastructure does not match the declared configuration. Review the plan, then Apply the code or update the code to accept the live configuration."
                   : drift?.status === "in_sync"
                   ? "No drift detected at the last check."
                   : drift?.status === "checking"

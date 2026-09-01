@@ -3,14 +3,14 @@ env          = "dev"
 project_name = "opensible-demo"
 region       = "ap-south-1"
 
-kubernetes_version = "1.30"
+kubernetes_version = "1.34"
 
 vpc_cidr            = "10.30.0.0/16"
 public_subnet_cidrs = ["10.30.1.0/24", "10.30.2.0/24"]
 availability_zones  = []
 
 endpoint_public_access  = true
-endpoint_private_access = false
+endpoint_private_access = true
 public_access_cidrs     = ["0.0.0.0/0"]
 
 create_iam_roles          = true

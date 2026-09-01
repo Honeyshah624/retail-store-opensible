@@ -1331,7 +1331,7 @@ def stacks_inventory(name):
 @bp.route("/stacks/<name>/state", methods=["GET"])
 @require_auth
 def stacks_state(name):
-    """Inspect the local terraform.tfstate.
+    """Inspect local state or the worker snapshot of a remote backend.
 
     Returns whether state exists, resource count, and a flat list of
     resource addresses (`module.x.hcs_ecs_compute_instance.this[\"foo\"]`).
@@ -1340,12 +1340,16 @@ def stacks_state(name):
     pid = _get_project_id()
     if not _valid_name(name) or not _stack_dir(pid, name).exists():
         return jsonify({"error": "Not found"}), 404
-    sf = _stack_dir(pid, name) / "terraform.tfstate"
+    stack_dir = _stack_dir(pid, name)
+    local_state = stack_dir / "terraform.tfstate"
+    remote_snapshot = stack_dir / "terraform.tfstate.json"
+    sf = local_state if local_state.exists() else remote_snapshot
     if not sf.exists():
         return jsonify({
             "state_present": False, "resource_count": 0, "resources": [],
-            "message": "No terraform.tfstate on disk. The local state was never written "
-                       "or has been removed (e.g. data volume not persisted).",
+            "state_source": "missing",
+            "message": "No local state or remote-backend snapshot is available. Run Init "
+                       "and Refresh State, or restore/import the authoritative state.",
         })
     try:
         state = json.loads(sf.read_text(encoding="utf-8"))
@@ -1371,6 +1375,7 @@ def stacks_state(name):
             addresses.append(f"{module}.{base}" if module else base)
     return jsonify({
         "state_present": True,
+        "state_source": "local" if sf == local_state else "remote_snapshot",
         "resource_count": len(addresses),
         "resources": addresses,
         "serial": state.get("serial"),
