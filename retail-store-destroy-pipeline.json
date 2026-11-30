@@ -1,0 +1,78 @@
+{
+  "name": "Retail Store EKS Destroy",
+  "description": "Safely destroy the Retail Store EKS infrastructure through OpenSible with manual approval",
+
+  "trigger_config": {
+    "type": "manual"
+  },
+  "stages": [
+    {
+      "name": "OpenTofu Init",
+      "steps": [
+        {
+          "name": "OpenTofu Init",
+          "type": "tofu",
+          "config": {
+            "stack": "retail-store-eks",
+            "action": "init"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Manual Destroy Approval",
+      "steps": [
+        {
+          "name": "Approve EKS Infrastructure Destruction",
+          "type": "approval",
+          "config": {}
+        }
+      ]
+    },
+    {
+      "name": "Kubernetes Cleanup",
+      "steps": [
+        {
+          "name": "Remove Workloads and AWS Load Balancers",
+          "type": "ansible",
+          "config": {
+            "playbook_path": "playbooks/retail-store-destroy.yml",
+            "inventory_files": [
+              "inventory.yml"
+            ],
+            "stage": "apply"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AWS EKS Dependency Cleanup",
+      "steps": [
+        {
+          "name": "Remove EKS Node Groups and Network Dependencies",
+          "type": "ansible",
+          "config": {
+            "playbook_path": "playbooks/retail-store-eks-dependency-cleanup.yml",
+            "inventory_files": [
+              "inventory.yml"
+            ],
+            "stage": "apply"
+          }
+        }
+      ]
+    },
+    {
+      "name": "OpenTofu Destroy",
+      "steps": [
+        {
+          "name": "Destroy EKS Infrastructure",
+          "type": "tofu",
+          "config": {
+            "stack": "retail-store-eks",
+            "action": "destroy"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -33,6 +33,8 @@ import { Route as InfrastructureBlueprintsRouteImport } from './routes/infrastru
 import { Route as CloudSummaryRouteImport } from './routes/cloud/summary'
 import { Route as CloudSettingsRouteImport } from './routes/cloud/settings'
 import { Route as CloudCostRouteImport } from './routes/cloud/cost'
+import { Route as CicdRunsRouteImport } from './routes/cicd/runs'
+import { Route as CicdPipelinesRouteImport } from './routes/cicd/pipelines'
 import { Route as CloudStacksIndexRouteImport } from './routes/cloud/stacks/index'
 import { Route as CloudStacksNewRouteImport } from './routes/cloud/stacks/new'
 import { Route as CloudStacksStackIdRouteImport } from './routes/cloud/stacks/$stackId'
@@ -170,6 +172,16 @@ const CloudCostRoute = CloudCostRouteImport.update({
   path: '/cloud/cost',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CicdRunsRoute = CicdRunsRouteImport.update({
+  id: '/cicd/runs',
+  path: '/cicd/runs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CicdPipelinesRoute = CicdPipelinesRouteImport.update({
+  id: '/cicd/pipelines',
+  path: '/cicd/pipelines',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CloudStacksIndexRoute = CloudStacksIndexRouteImport.update({
   id: '/cloud/stacks/',
   path: '/cloud/stacks/',
@@ -239,6 +251,8 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
+  '/cicd/pipelines': typeof CicdPipelinesRoute
+  '/cicd/runs': typeof CicdRunsRoute
   '/cloud/cost': typeof CloudCostRoute
   '/cloud/settings': typeof CloudSettingsRoute
   '/cloud/summary': typeof CloudSummaryRoute
@@ -277,6 +291,8 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
+  '/cicd/pipelines': typeof CicdPipelinesRoute
+  '/cicd/runs': typeof CicdRunsRoute
   '/cloud/cost': typeof CloudCostRoute
   '/cloud/settings': typeof CloudSettingsRoute
   '/cloud/summary': typeof CloudSummaryRoute
@@ -316,6 +332,8 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
+  '/cicd/pipelines': typeof CicdPipelinesRoute
+  '/cicd/runs': typeof CicdRunsRoute
   '/cloud/cost': typeof CloudCostRoute
   '/cloud/settings': typeof CloudSettingsRoute
   '/cloud/summary': typeof CloudSummaryRoute
@@ -356,6 +374,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/profile'
     | '/settings'
+    | '/cicd/pipelines'
+    | '/cicd/runs'
     | '/cloud/cost'
     | '/cloud/settings'
     | '/cloud/summary'
@@ -394,6 +414,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/profile'
     | '/settings'
+    | '/cicd/pipelines'
+    | '/cicd/runs'
     | '/cloud/cost'
     | '/cloud/settings'
     | '/cloud/summary'
@@ -432,6 +454,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/profile'
     | '/settings'
+    | '/cicd/pipelines'
+    | '/cicd/runs'
     | '/cloud/cost'
     | '/cloud/settings'
     | '/cloud/summary'
@@ -471,6 +495,8 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ProfileRoute: typeof ProfileRoute
   SettingsRoute: typeof SettingsRoute
+  CicdPipelinesRoute: typeof CicdPipelinesRoute
+  CicdRunsRoute: typeof CicdRunsRoute
   CloudCostRoute: typeof CloudCostRoute
   CloudSettingsRoute: typeof CloudSettingsRoute
   CloudSummaryRoute: typeof CloudSummaryRoute
@@ -665,6 +691,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CloudCostRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cicd/runs': {
+      id: '/cicd/runs'
+      path: '/cicd/runs'
+      fullPath: '/cicd/runs'
+      preLoaderRoute: typeof CicdRunsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cicd/pipelines': {
+      id: '/cicd/pipelines'
+      path: '/cicd/pipelines'
+      fullPath: '/cicd/pipelines'
+      preLoaderRoute: typeof CicdPipelinesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cloud/stacks/': {
       id: '/cloud/stacks/'
       path: '/cloud/stacks'
@@ -786,6 +826,8 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ProfileRoute: ProfileRoute,
   SettingsRoute: SettingsRoute,
+  CicdPipelinesRoute: CicdPipelinesRoute,
+  CicdRunsRoute: CicdRunsRoute,
   CloudCostRoute: CloudCostRoute,
   CloudSettingsRoute: CloudSettingsRoute,
   CloudSummaryRoute: CloudSummaryRoute,

@@ -82,6 +82,30 @@ The fastest way to run OpenSible is with Docker Compose:
 
 For detailed installation instructions and configuration options, see the **[Deploy with Docker Compose](https://docs.opensible.com/opensiblev1/installation-with-docker)** guide.
 
+### Retail Store on Amazon EKS showcase
+
+This repository also packages a complete AWS/EKS demonstration on top of the
+current OpenSible architecture. It adds a guided EKS blueprint, OpenTofu plan
+and apply stages, policy checks, a human approval gate, Ansible orchestration,
+Helmfile application deployment, Kubernetes validation and controlled cleanup.
+
+The local worker image includes AWS CLI, `kubectl`, OpenTofu, Ansible, Helm,
+Helmfile, Helm Diff and Conftest. The server and console are built from this
+repository so the custom blueprint and CI/CD screens are available in the UI.
+
+To run the showcase:
+
+```bash
+./scripts/generate-demo-env.sh
+./scripts/demo-preflight.sh
+docker compose up -d --build
+```
+
+Open <http://localhost:8089>. Follow the full setup, AWS prerequisites, UI
+walkthrough and cleanup procedure in [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
+Upgrade provenance and retained customizations are recorded in
+[docs/UPSTREAM_UPGRADE.md](docs/UPSTREAM_UPGRADE.md).
+
 ---
 
 ## Documentation

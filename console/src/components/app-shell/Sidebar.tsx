@@ -39,6 +39,10 @@ export function AppSidebar() {
     { to: "/cloud/cost", label: t("nav.costAnalysis"), icon: Calculator },
     { to: "/cloud/settings", label: t("nav.projectSettings"), icon: Settings2 },
   ];
+  const cicd: Item[] = [
+    { to: "/cicd/pipelines", label: "Pipelines", icon: GitBranch },
+    { to: "/cicd/runs", label: "Run History", icon: History },
+  ];
   const system: Item[] = [
     { to: "/system/settings", label: t("nav.settings"), icon: Settings2 },
     { to: "/system/users", label: t("nav.usersManagement"), icon: Users },
@@ -81,6 +85,7 @@ export function AppSidebar() {
         <Section title={t("nav.overview")} items={overview} pathname={pathname} collapsed={collapsed} />
         <Section title={t("nav.cloud")} items={cloud} pathname={pathname} collapsed={collapsed} />
         <Section title={t("nav.infrastructure")} items={infra} pathname={pathname} collapsed={collapsed} />
+        <Section title="CI/CD" items={cicd} pathname={pathname} collapsed={collapsed} />
         <Section title={t("nav.system")} items={system} pathname={pathname} collapsed={collapsed} />
       </nav>
 

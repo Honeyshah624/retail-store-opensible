@@ -1,0 +1,203 @@
+---
+- name: Remove EKS-managed dependencies before OpenTofu destroys the network
+  hosts: local
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Validate required EKS cleanup configuration
+      ansible.builtin.assert:
+        that:
+          - aws_region | length > 0
+          - infrastructure_project_name | length > 0
+          - deployment_environment | length > 0
+          - eks_cluster_name | length > 0
+          - eks_dependency_cleanup_timeout_seconds | int > 0
+          - cleanup_retry_delay_seconds | int > 0
+        fail_msg: "Required EKS cleanup configuration is missing from group_vars/all/main.yml."
+
+    - name: Remove EKS node groups, cluster, orphaned CNI ENIs, and cluster security group
+      ansible.builtin.shell: |
+        set -euo pipefail
+
+        region={{ aws_region | quote }}
+        cluster_name={{ eks_cluster_name | quote }}
+        name_prefix={{ (infrastructure_project_name ~ '-' ~ deployment_environment) | quote }}
+        cleanup_timeout={{ eks_dependency_cleanup_timeout_seconds | int }}
+        retry_delay={{ cleanup_retry_delay_seconds | int }}
+        deadline=$((SECONDS + cleanup_timeout))
+        vpc_id=""
+        declare -A cluster_security_group_ids=()
+
+        resource_exists() {
+          local resource_type="$1"
+          local resource_name="$2"
+
+          case "$resource_type" in
+            nodegroup)
+              aws eks describe-nodegroup --region "$region" --cluster-name "$cluster_name" \
+                --nodegroup-name "$resource_name" >/dev/null 2>&1
+              ;;
+            fargate-profile)
+              aws eks describe-fargate-profile --region "$region" --cluster-name "$cluster_name" \
+                --fargate-profile-name "$resource_name" >/dev/null 2>&1
+              ;;
+          esac
+        }
+
+        wait_until_absent() {
+          local resource_type="$1"
+          local resource_name="$2"
+
+          while resource_exists "$resource_type" "$resource_name"; do
+            if (( SECONDS >= deadline )); then
+              echo "Timed out waiting for EKS $resource_type $resource_name to be deleted." >&2
+              exit 1
+            fi
+            echo "Waiting for EKS $resource_type $resource_name to be deleted..."
+            sleep "$retry_delay"
+          done
+        }
+
+        if aws eks describe-cluster --region "$region" --name "$cluster_name" >/dev/null 2>&1; then
+          vpc_id=$(aws eks describe-cluster --region "$region" --name "$cluster_name" \
+            --query 'cluster.resourcesVpcConfig.vpcId' --output text)
+          cluster_security_group_id=$(aws eks describe-cluster --region "$region" --name "$cluster_name" \
+            --query 'cluster.resourcesVpcConfig.clusterSecurityGroupId' --output text)
+          if [[ -n "$cluster_security_group_id" && "$cluster_security_group_id" != "None" ]]; then
+            cluster_security_group_ids["$cluster_security_group_id"]=1
+          fi
+
+          mapfile -t nodegroups < <(
+            aws eks list-nodegroups --region "$region" --cluster-name "$cluster_name" \
+              --query 'nodegroups[]' --output text | tr '\t' '\n'
+          )
+          for nodegroup in "${nodegroups[@]}"; do
+            [[ -z "$nodegroup" || "$nodegroup" == "None" ]] && continue
+            echo "Deleting EKS managed node group: $nodegroup"
+            aws eks delete-nodegroup --region "$region" --cluster-name "$cluster_name" \
+              --nodegroup-name "$nodegroup" >/dev/null 2>&1 || true
+            wait_until_absent nodegroup "$nodegroup"
+          done
+
+          mapfile -t fargate_profiles < <(
+            aws eks list-fargate-profiles --region "$region" --cluster-name "$cluster_name" \
+              --query 'fargateProfileNames[]' --output text | tr '\t' '\n'
+          )
+          for profile in "${fargate_profiles[@]}"; do
+            [[ -z "$profile" || "$profile" == "None" ]] && continue
+            echo "Deleting EKS Fargate profile: $profile"
+            aws eks delete-fargate-profile --region "$region" --cluster-name "$cluster_name" \
+              --fargate-profile-name "$profile" >/dev/null 2>&1 || true
+            wait_until_absent fargate-profile "$profile"
+          done
+
+          echo "Deleting EKS control plane: $cluster_name"
+          while aws eks describe-cluster --region "$region" --name "$cluster_name" >/dev/null 2>&1; do
+            aws eks delete-cluster --region "$region" --name "$cluster_name" >/dev/null 2>&1 || true
+            if (( SECONDS >= deadline )); then
+              echo "Timed out deleting EKS cluster $cluster_name." >&2
+              exit 1
+            fi
+            sleep "$retry_delay"
+          done
+          echo "EKS cluster $cluster_name has been deleted."
+        else
+          echo "EKS cluster $cluster_name is already absent."
+        fi
+
+        # Retried pipeline runs may start after EKS has already disappeared.
+        # Recover only this project's VPC by its exact Terraform Name tag.
+        if [[ -z "$vpc_id" || "$vpc_id" == "None" ]]; then
+          mapfile -t matching_vpcs < <(
+            aws ec2 describe-vpcs --region "$region" \
+              --filters "Name=tag:Name,Values=${name_prefix}-vpc" \
+              --query 'Vpcs[].VpcId' --output text | tr '\t' '\n'
+          )
+          if [[ -n "${matching_vpcs[1]:-}" ]]; then
+            echo "More than one VPC has Name=${name_prefix}-vpc; refusing an ambiguous cleanup." >&2
+            exit 1
+          fi
+          vpc_id="${matching_vpcs[0]:-}"
+        fi
+
+        if [[ -z "$vpc_id" || "$vpc_id" == "None" ]]; then
+          echo "Project VPC is already absent; no EKS dependencies remain to clean."
+          exit 0
+        fi
+
+        # Capture the EKS-created cluster security group on a retry where the
+        # control plane is already gone. Restrict discovery to this exact VPC
+        # and cluster-specific AWS naming convention.
+        while IFS= read -r security_group_id; do
+          if [[ -n "$security_group_id" && "$security_group_id" != "None" ]]; then
+            cluster_security_group_ids["$security_group_id"]=1
+          fi
+        done < <(
+          aws ec2 describe-security-groups --region "$region" \
+            --filters "Name=vpc-id,Values=$vpc_id" \
+              "Name=group-name,Values=eks-cluster-sg-${cluster_name}-*" \
+            --query 'SecurityGroups[].GroupId' --output text | tr '\t' '\n'
+        )
+
+        # Delete only unattached Amazon VPC CNI ENIs carrying this cluster's
+        # exact ownership tags. Attached or unrelated ENIs are never touched.
+        while (( SECONDS < deadline )); do
+          mapfile -t cni_eni_ids < <(
+            aws ec2 describe-network-interfaces --region "$region" \
+              --filters "Name=vpc-id,Values=$vpc_id" \
+                'Name=status,Values=available' \
+                "Name=tag:cluster.k8s.amazonaws.com/name,Values=$cluster_name" \
+                'Name=tag:eks:eni:owner,Values=amazon-vpc-cni' \
+              --query 'NetworkInterfaces[?Attachment==null].NetworkInterfaceId' \
+              --output text | tr '\t' '\n'
+          )
+
+          [[ -z "${cni_eni_ids[0]:-}" || "${cni_eni_ids[0]:-}" == "None" ]] && break
+          for eni_id in "${cni_eni_ids[@]}"; do
+            [[ -z "$eni_id" ]] && continue
+            echo "Deleting orphaned EKS VPC CNI network interface: $eni_id"
+            aws ec2 delete-network-interface --region "$region" \
+              --network-interface-id "$eni_id" >/dev/null 2>&1 || true
+          done
+          sleep "$retry_delay"
+        done
+
+        remaining_cni_enis=$(aws ec2 describe-network-interfaces --region "$region" \
+          --filters "Name=vpc-id,Values=$vpc_id" \
+            'Name=status,Values=available' \
+            "Name=tag:cluster.k8s.amazonaws.com/name,Values=$cluster_name" \
+            'Name=tag:eks:eni:owner,Values=amazon-vpc-cni' \
+          --query 'length(NetworkInterfaces[?Attachment==null])' --output text)
+        if [[ "$remaining_cni_enis" != "0" ]]; then
+          echo "Timed out deleting $remaining_cni_enis orphaned EKS VPC CNI network interface(s)." >&2
+          exit 1
+        fi
+
+        for security_group_id in "${!cluster_security_group_ids[@]}"; do
+          # Verify that fallback discovery still points to the intended EKS SG.
+          group_name=$(aws ec2 describe-security-groups --region "$region" \
+            --group-ids "$security_group_id" --query 'SecurityGroups[0].GroupName' \
+            --output text 2>/dev/null || true)
+          if [[ "$group_name" != eks-cluster-sg-"$cluster_name"-* ]]; then
+            echo "Refusing to delete unexpected security group $security_group_id ($group_name)." >&2
+            exit 1
+          fi
+
+          echo "Deleting EKS-created cluster security group: $security_group_id"
+          while aws ec2 describe-security-groups --region "$region" \
+            --group-ids "$security_group_id" >/dev/null 2>&1; do
+            aws ec2 delete-security-group --region "$region" \
+              --group-id "$security_group_id" >/dev/null 2>&1 || true
+            if (( SECONDS >= deadline )); then
+              echo "Timed out deleting EKS cluster security group $security_group_id." >&2
+              exit 1
+            fi
+            sleep "$retry_delay"
+          done
+        done
+
+        echo "EKS-managed dependency cleanup completed successfully."
+      args:
+        executable: /bin/bash
+      changed_when: true

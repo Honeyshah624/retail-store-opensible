@@ -1,0 +1,60 @@
+{
+  "resource_changes": [
+    {
+      "address": "aws_vpc.main",
+      "mode": "managed",
+      "type": "aws_vpc",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "tags": {
+            "managed_by": "opensible",
+            "env": "dev",
+            "project": "retail-store"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_eks_cluster.main",
+      "mode": "managed",
+      "type": "aws_eks_cluster",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "vpc_config": [
+            {
+              "endpoint_private_access": true,
+              "endpoint_public_access": true,
+              "public_access_cidrs": ["203.0.113.10/32"]
+            }
+          ],
+          "tags": {
+            "managed_by": "opensible",
+            "env": "dev",
+            "project": "retail-store"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_eks_node_group.primary",
+      "mode": "managed",
+      "type": "aws_eks_node_group",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "instance_types": ["t3.medium"],
+          "disk_size": 50,
+          "scaling_config": [{"max_size": 5}],
+          "tags": {
+            "managed_by": "opensible",
+            "env": "dev",
+            "project": "retail-store"
+          }
+        }
+      }
+    }
+  ]
+}
+

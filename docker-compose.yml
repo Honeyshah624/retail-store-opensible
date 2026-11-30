@@ -1,14 +1,17 @@
 services:
   opensible-server:
-    image: docker.io/ossopensible/opensible-server:latest
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: opensible-server-retail:local
     container_name: opensible-server
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "${OPENSIBLE_SERVER_PORT:-5000}:5000"
     volumes:
       - opensible-data:/app/data
     environment:
-      TZ: Asia/Phnom_Penh
+      TZ: ${OPENSIBLE_TIMEZONE:-Asia/Kolkata}
       FLASK_ENV: production
       DATA_DIR: /app/data
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-${JWT_SECRET}}
@@ -20,13 +23,16 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://opensible.example.com}
 
   opensible-console:
-    image: docker.io/ossopensible/opensible-console:latest
+    build:
+      context: .
+      dockerfile: console/Dockerfile
+    image: opensible-console-retail:local
     container_name: opensible-console
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${OPENSIBLE_CONSOLE_PORT:-8089}:80"
     environment:
-      TZ: Asia/Phnom_Penh
+      TZ: ${OPENSIBLE_TIMEZONE:-Asia/Kolkata}
       API_URL: ""
       BACKEND_HOST: opensible-server
       BACKEND_PORT: "5000"
@@ -34,22 +40,29 @@ services:
       - opensible-server
 
   opensible-worker:
-    image: docker.io/ossopensible/opensible-worker:latest
+    build:
+      context: .
+      dockerfile: custom-worker/Dockerfile
+    image: opensible-worker-retail:local
     container_name: opensible-worker
     restart: unless-stopped
     network_mode: host
     volumes:
       - opensible-data:/app/data
       - ./ssh-keys:/root/.ssh:ro
+      - ./:/workspace/opensible:ro
+      - ${AWS_CONFIG_DIR:-./.aws}:/root/.aws:ro
+      - ${KUBECONFIG_DIR:-./.kube}:/root/.kube
     environment:
-      TZ: Asia/Phnom_Penh
-      WORKER_NAME: worker-go
-      WORKER_TAGS: go
+      TZ: ${OPENSIBLE_TIMEZONE:-Asia/Kolkata}
+      WORKER_NAME: ${WORKER_NAME:-retail-store-eks-worker}
+      WORKER_TAGS: ${WORKER_TAGS:-go,aws,eks,kubernetes,helmfile}
       WORKER_SERVER_URL: http://127.0.0.1:5000
       WORKER_TOKEN_FILE: /app/data/worker.token
       DATA_DIR: /app/data
       WORKER_REGISTRATION_SECRET: ${WORKER_REGISTRATION_SECRET:-}
-      WORKER_MAX_CONCURRENCY: ${WORKER_MAX_CONCURRENCY:-3}
+      WORKER_MAX_CONCURRENCY: ${WORKER_MAX_CONCURRENCY:-1}
+      OPENSIBLE_WORKSPACE_ROOT: /workspace/opensible
       VAULT_SERVER_HOST: 127.0.0.1
       VAULT_SERVER_PORT: 9998
       VAULT_SERVER_SECRET: ${VAULT_SERVER_SECRET:-}

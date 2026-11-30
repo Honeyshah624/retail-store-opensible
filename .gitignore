@@ -12,8 +12,11 @@ Thumbs.db
 .env.*
 !.env.example
 ssh-keys/
+.aws/
+.kube/
 **/worker.token
 **/.encryption_key
+**/.vault-password*
 
 # Python
 __pycache__/
@@ -30,6 +33,14 @@ htmlcov/
 worker/bin/
 *.test
 
+# OpenTofu / Terraform generated state and plans
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
 # Node / Bun
 console/node_modules/
 console/dist/
@@ -37,4 +48,5 @@ console/.tanstack/
 
 # Runtime data
 data/
+runtime/
 *.log

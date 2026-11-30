@@ -1,0 +1,10 @@
+---
+- name: Deploy Retail Store application to Amazon EKS
+  hosts: local
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Run the shared Retail Store EKS deployment tasks
+      ansible.builtin.include_tasks:
+        file: tasks/retail-store-deploy.yml

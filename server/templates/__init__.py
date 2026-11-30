@@ -44,6 +44,7 @@ from . import node_exporter as _node_exporter
 from . import metrics_server as _metrics_server
 from . import grafana_oss as _grafana_oss
 from . import generic as _generic
+from . import retail_store_eks as _retail_store_eks
 
 
 
@@ -77,6 +78,7 @@ _REGISTRY: Dict[str, Any] = {
         _node_exporter,
         _metrics_server,
         _grafana_oss,
+        _retail_store_eks,
     )
 }
 

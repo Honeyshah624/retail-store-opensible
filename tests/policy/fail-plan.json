@@ -1,0 +1,53 @@
+{
+  "resource_changes": [
+    {
+      "address": "aws_eks_cluster.unsafe",
+      "mode": "managed",
+      "type": "aws_eks_cluster",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "vpc_config": [
+            {
+              "endpoint_private_access": false,
+              "endpoint_public_access": true,
+              "public_access_cidrs": ["0.0.0.0/0"]
+            }
+          ],
+          "tags": {}
+        }
+      }
+    },
+    {
+      "address": "aws_eks_node_group.unsafe",
+      "mode": "managed",
+      "type": "aws_eks_node_group",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "instance_types": ["t3.nano"],
+          "disk_size": 10,
+          "scaling_config": [{"max_size": 20}],
+          "tags": {}
+        }
+      }
+    },
+    {
+      "address": "aws_security_group.unsafe_ssh",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "ingress": [
+            {
+              "from_port": 22,
+              "to_port": 22,
+              "cidr_blocks": ["0.0.0.0/0"]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,252 @@
+---
+- name: Remove Kubernetes-managed AWS resources before destroying EKS
+  hosts: local
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Validate required cleanup configuration
+      ansible.builtin.assert:
+        that:
+          - aws_region | length > 0
+          - eks_cluster_name | length > 0
+          - retail_store_app_dir | length > 0
+          - cleanup_timeout_seconds | int > 0
+          - cleanup_retry_delay_seconds | int > 0
+          - lookup('ansible.builtin.env', 'OPENSIBLE_WORKSPACE_ROOT') | length > 0
+        fail_msg: "Required Retail Store cleanup configuration is missing from group_vars/all.yml or the worker environment."
+
+    - name: Remove Kubernetes workloads and AWS load balancers
+      ansible.builtin.shell: |
+        set -euo pipefail
+
+        region={{ aws_region | quote }}
+        cluster_name={{ eks_cluster_name | quote }}
+        app_dir={{ retail_store_app_dir | quote }}
+        cleanup_timeout={{ cleanup_timeout_seconds | int }}
+        declare -A subnet_ids=()
+        declare -A security_group_ids=()
+
+        remember_subnet() {
+          local subnet_id="$1"
+          if [[ -n "$subnet_id" && "$subnet_id" != "None" ]]; then
+            subnet_ids["$subnet_id"]=1
+          fi
+        }
+
+        remember_security_group() {
+          local security_group_id="$1"
+          if [[ -n "$security_group_id" && "$security_group_id" != "None" ]]; then
+            security_group_ids["$security_group_id"]=1
+          fi
+        }
+
+        if aws eks describe-cluster \
+          --region "$region" \
+          --name "$cluster_name" >/dev/null 2>&1; then
+          while IFS= read -r subnet_id; do
+            remember_subnet "$subnet_id"
+          done < <(
+            aws eks describe-cluster \
+              --region "$region" \
+              --name "$cluster_name" \
+              --query 'cluster.resourcesVpcConfig.subnetIds[]' \
+              --output text | tr '\t' '\n'
+          )
+
+          aws eks update-kubeconfig \
+            --region "$region" \
+            --name "$cluster_name"
+
+          # Deleting these API objects while the control plane is available lets
+          # their controllers remove AWS load balancers and finalizers cleanly.
+          mapfile -t load_balancer_services < <(
+            kubectl get services --all-namespaces \
+              -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}'
+          )
+          for service in "${load_balancer_services[@]}"; do
+            [[ -z "$service" ]] && continue
+            read -r namespace name <<<"$service"
+            kubectl delete service "$name" \
+              --namespace "$namespace" \
+              --ignore-not-found=true \
+              --wait=false
+          done
+
+          kubectl delete ingress \
+            --all \
+            --all-namespaces \
+            --ignore-not-found=true \
+            --wait=false
+
+          if [[ -f "$app_dir/helmfile.yaml" ]]; then
+            (
+              cd "$app_dir"
+              helmfile destroy
+            ) || echo "Helm cleanup was incomplete; continuing with AWS ownership-tag cleanup."
+          fi
+        else
+          echo "EKS cluster $cluster_name is already absent; cleaning orphaned AWS load balancers."
+        fi
+
+        # Recover orphaned Classic ELBs left behind if EKS or its Service was
+        # removed before the Kubernetes load-balancer finalizer completed.
+        for load_balancer in $(
+          aws elb describe-load-balancers \
+            --region "$region" \
+            --query 'LoadBalancerDescriptions[].LoadBalancerName' \
+            --output text
+        ); do
+          ownership=$(aws elb describe-tags \
+            --region "$region" \
+            --load-balancer-names "$load_balancer" \
+            --query "TagDescriptions[0].Tags[?Key=='kubernetes.io/cluster/${cluster_name}'].Value | [0]" \
+            --output text 2>/dev/null || true)
+
+          if [[ "$ownership" == "owned" ]]; then
+            while IFS= read -r subnet_id; do
+              remember_subnet "$subnet_id"
+            done < <(
+              aws elb describe-load-balancers \
+                --region "$region" \
+                --load-balancer-names "$load_balancer" \
+                --query 'LoadBalancerDescriptions[0].Subnets[]' \
+                --output text | tr '\t' '\n'
+            )
+
+            while IFS= read -r security_group_id; do
+              remember_security_group "$security_group_id"
+            done < <(
+              aws elb describe-load-balancers \
+                --region "$region" \
+                --load-balancer-names "$load_balancer" \
+                --query 'LoadBalancerDescriptions[0].SecurityGroups[]' \
+                --output text | tr '\t' '\n'
+            )
+
+            echo "Deleting Kubernetes-owned Classic ELB: $load_balancer"
+            aws elb delete-load-balancer \
+              --region "$region" \
+              --load-balancer-name "$load_balancer" || true
+          fi
+        done
+
+        # Also cover ALBs and NLBs created by the AWS Load Balancer Controller.
+        for load_balancer_arn in $(
+          aws elbv2 describe-load-balancers \
+            --region "$region" \
+            --query 'LoadBalancers[].LoadBalancerArn' \
+            --output text
+        ); do
+          ownership=$(aws elbv2 describe-tags \
+            --region "$region" \
+            --resource-arns "$load_balancer_arn" \
+            --query "TagDescriptions[0].Tags[?Key=='kubernetes.io/cluster/${cluster_name}'].Value | [0]" \
+            --output text 2>/dev/null || true)
+          controller_cluster=$(aws elbv2 describe-tags \
+            --region "$region" \
+            --resource-arns "$load_balancer_arn" \
+            --query "TagDescriptions[0].Tags[?Key=='elbv2.k8s.aws/cluster'].Value | [0]" \
+            --output text 2>/dev/null || true)
+
+          if [[ "$ownership" == "owned" || "$controller_cluster" == "$cluster_name" ]]; then
+            while IFS= read -r subnet_id; do
+              remember_subnet "$subnet_id"
+            done < <(
+              aws elbv2 describe-load-balancers \
+                --region "$region" \
+                --load-balancer-arns "$load_balancer_arn" \
+                --query 'LoadBalancers[0].AvailabilityZones[].SubnetId' \
+                --output text | tr '\t' '\n'
+            )
+
+            while IFS= read -r security_group_id; do
+              remember_security_group "$security_group_id"
+            done < <(
+              aws elbv2 describe-load-balancers \
+                --region "$region" \
+                --load-balancer-arns "$load_balancer_arn" \
+                --query 'LoadBalancers[0].SecurityGroups[]' \
+                --output text | tr '\t' '\n'
+            )
+
+            echo "Deleting Kubernetes-owned ALB/NLB: $load_balancer_arn"
+            aws elbv2 delete-load-balancer \
+              --region "$region" \
+              --load-balancer-arn "$load_balancer_arn" || true
+          fi
+        done
+
+        deadline=$((SECONDS + cleanup_timeout))
+
+        if [[ -n "${!subnet_ids[*]}" ]]; then
+          subnet_filter=$(IFS=,; echo "${!subnet_ids[*]}")
+
+          while (( SECONDS < deadline )); do
+            remaining=$(aws ec2 describe-network-interfaces \
+              --region "$region" \
+              --filters \
+                "Name=subnet-id,Values=$subnet_filter" \
+                'Name=requester-id,Values=amazon-elb' \
+              --query 'length(NetworkInterfaces)' \
+              --output text)
+
+            if [[ "$remaining" == "0" ]]; then
+              echo "All AWS load-balancer network interfaces have been released."
+              break
+            fi
+
+            echo "Waiting for $remaining AWS load-balancer network interface(s) to be released..."
+            sleep 15
+          done
+
+          if [[ "$remaining" != "0" ]]; then
+            echo "Timed out waiting for AWS load-balancer network interfaces in: $subnet_filter" >&2
+            exit 1
+          fi
+        else
+          echo "No EKS load-balancer subnets remain to check."
+        fi
+
+        # Classic Kubernetes ELB security groups can remain after the ELB and
+        # its ENIs disappear. Limit fallback discovery to k8s-* groups carrying
+        # the cluster ownership tag so EKS and unrelated groups are untouched.
+        while IFS= read -r security_group_id; do
+          remember_security_group "$security_group_id"
+        done < <(
+          aws ec2 describe-security-groups \
+            --region "$region" \
+            --filters \
+              'Name=group-name,Values=k8s-*' \
+              "Name=tag:kubernetes.io/cluster/${cluster_name},Values=owned" \
+            --query 'SecurityGroups[].GroupId' \
+            --output text | tr '\t' '\n'
+        )
+
+        while IFS= read -r security_group_id; do
+          remember_security_group "$security_group_id"
+        done < <(
+          aws ec2 describe-security-groups \
+            --region "$region" \
+            --filters \
+              'Name=group-name,Values=k8s-*' \
+              "Name=tag:elbv2.k8s.aws/cluster,Values=${cluster_name}" \
+            --query 'SecurityGroups[].GroupId' \
+            --output text | tr '\t' '\n'
+        )
+
+        for security_group_id in "${!security_group_ids[@]}"; do
+          echo "Deleting Kubernetes-owned load-balancer security group: $security_group_id"
+          while ! aws ec2 delete-security-group \
+            --region "$region" \
+            --group-id "$security_group_id"; do
+            if (( SECONDS >= deadline )); then
+              echo "Timed out deleting load-balancer security group: $security_group_id" >&2
+              exit 1
+            fi
+            sleep {{ cleanup_retry_delay_seconds | int }}
+          done
+        done
+      args:
+        executable: /bin/bash
+      changed_when: true
