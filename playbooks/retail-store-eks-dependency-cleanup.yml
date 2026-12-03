@@ -175,10 +175,23 @@
         fi
 
         for security_group_id in "${!cluster_security_group_ids[@]}"; do
+          # EKS normally deletes its cluster security group asynchronously with
+          # the control plane. It may disappear after discovery but before this
+          # loop reaches it; that is already the desired end state.
+          if ! aws ec2 describe-security-groups --region "$region" \
+            --group-ids "$security_group_id" >/dev/null 2>&1; then
+            echo "EKS cluster security group $security_group_id is already absent."
+            continue
+          fi
+
           # Verify that fallback discovery still points to the intended EKS SG.
           group_name=$(aws ec2 describe-security-groups --region "$region" \
             --group-ids "$security_group_id" --query 'SecurityGroups[0].GroupName' \
             --output text 2>/dev/null || true)
+          if [[ -z "$group_name" || "$group_name" == "None" ]]; then
+            echo "EKS cluster security group $security_group_id disappeared during verification."
+            continue
+          fi
           if [[ "$group_name" != eks-cluster-sg-"$cluster_name"-* ]]; then
             echo "Refusing to delete unexpected security group $security_group_id ($group_name)." >&2
             exit 1
