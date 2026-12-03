@@ -29,6 +29,7 @@ import { Route as InfrastructurePlaybooksRouteImport } from './routes/infrastruc
 import { Route as InfrastructureJobRouteImport } from './routes/infrastructure/job'
 import { Route as InfrastructureHostsRouteImport } from './routes/infrastructure/hosts'
 import { Route as InfrastructureDeploymentRouteImport } from './routes/infrastructure/deployment'
+import { Route as InfrastructureBlueprintsRouteImport } from './routes/infrastructure/blueprints'
 import { Route as CloudSummaryRouteImport } from './routes/cloud/summary'
 import { Route as CloudSettingsRouteImport } from './routes/cloud/settings'
 import { Route as CloudCostRouteImport } from './routes/cloud/cost'
@@ -150,6 +151,12 @@ const InfrastructureDeploymentRoute =
     path: '/infrastructure/deployment',
     getParentRoute: () => rootRouteImport,
   } as any)
+const InfrastructureBlueprintsRoute =
+  InfrastructureBlueprintsRouteImport.update({
+    id: '/infrastructure/blueprints',
+    path: '/infrastructure/blueprints',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CloudSummaryRoute = CloudSummaryRouteImport.update({
   id: '/cloud/summary',
   path: '/cloud/summary',
@@ -249,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/cloud/cost': typeof CloudCostRoute
   '/cloud/settings': typeof CloudSettingsRoute
   '/cloud/summary': typeof CloudSummaryRoute
+  '/infrastructure/blueprints': typeof InfrastructureBlueprintsRoute
   '/infrastructure/deployment': typeof InfrastructureDeploymentRoute
   '/infrastructure/hosts': typeof InfrastructureHostsRoute
   '/infrastructure/job': typeof InfrastructureJobRoute
@@ -266,7 +274,7 @@ export interface FileRoutesByFullPath {
   '/system/workers': typeof SystemWorkersRoute
   '/cloud/stacks/$stackId': typeof CloudStacksStackIdRoute
   '/cloud/stacks/new': typeof CloudStacksNewRouteWithChildren
-  '/cloud/stacks': typeof CloudStacksIndexRoute
+  '/cloud/stacks/': typeof CloudStacksIndexRoute
   '/cloud/stacks/new/aws': typeof CloudStacksNewAwsRoute
   '/cloud/stacks/new/bytedc': typeof CloudStacksNewBytedcRoute
   '/cloud/stacks/new/cloudflare': typeof CloudStacksNewCloudflareRoute
@@ -288,6 +296,7 @@ export interface FileRoutesByTo {
   '/cloud/cost': typeof CloudCostRoute
   '/cloud/settings': typeof CloudSettingsRoute
   '/cloud/summary': typeof CloudSummaryRoute
+  '/infrastructure/blueprints': typeof InfrastructureBlueprintsRoute
   '/infrastructure/deployment': typeof InfrastructureDeploymentRoute
   '/infrastructure/hosts': typeof InfrastructureHostsRoute
   '/infrastructure/job': typeof InfrastructureJobRoute
@@ -328,6 +337,7 @@ export interface FileRoutesById {
   '/cloud/cost': typeof CloudCostRoute
   '/cloud/settings': typeof CloudSettingsRoute
   '/cloud/summary': typeof CloudSummaryRoute
+  '/infrastructure/blueprints': typeof InfrastructureBlueprintsRoute
   '/infrastructure/deployment': typeof InfrastructureDeploymentRoute
   '/infrastructure/hosts': typeof InfrastructureHostsRoute
   '/infrastructure/job': typeof InfrastructureJobRoute
@@ -369,6 +379,7 @@ export interface FileRouteTypes {
     | '/cloud/cost'
     | '/cloud/settings'
     | '/cloud/summary'
+    | '/infrastructure/blueprints'
     | '/infrastructure/deployment'
     | '/infrastructure/hosts'
     | '/infrastructure/job'
@@ -386,7 +397,7 @@ export interface FileRouteTypes {
     | '/system/workers'
     | '/cloud/stacks/$stackId'
     | '/cloud/stacks/new'
-    | '/cloud/stacks'
+    | '/cloud/stacks/'
     | '/cloud/stacks/new/aws'
     | '/cloud/stacks/new/bytedc'
     | '/cloud/stacks/new/cloudflare'
@@ -408,6 +419,7 @@ export interface FileRouteTypes {
     | '/cloud/cost'
     | '/cloud/settings'
     | '/cloud/summary'
+    | '/infrastructure/blueprints'
     | '/infrastructure/deployment'
     | '/infrastructure/hosts'
     | '/infrastructure/job'
@@ -447,6 +459,7 @@ export interface FileRouteTypes {
     | '/cloud/cost'
     | '/cloud/settings'
     | '/cloud/summary'
+    | '/infrastructure/blueprints'
     | '/infrastructure/deployment'
     | '/infrastructure/hosts'
     | '/infrastructure/job'
@@ -487,6 +500,7 @@ export interface RootRouteChildren {
   CloudCostRoute: typeof CloudCostRoute
   CloudSettingsRoute: typeof CloudSettingsRoute
   CloudSummaryRoute: typeof CloudSummaryRoute
+  InfrastructureBlueprintsRoute: typeof InfrastructureBlueprintsRoute
   InfrastructureDeploymentRoute: typeof InfrastructureDeploymentRoute
   InfrastructureHostsRoute: typeof InfrastructureHostsRoute
   InfrastructureJobRoute: typeof InfrastructureJobRoute
@@ -649,6 +663,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InfrastructureDeploymentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/infrastructure/blueprints': {
+      id: '/infrastructure/blueprints'
+      path: '/infrastructure/blueprints'
+      fullPath: '/infrastructure/blueprints'
+      preLoaderRoute: typeof InfrastructureBlueprintsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cloud/summary': {
       id: '/cloud/summary'
       path: '/cloud/summary'
@@ -687,7 +708,7 @@ declare module '@tanstack/react-router' {
     '/cloud/stacks/': {
       id: '/cloud/stacks/'
       path: '/cloud/stacks'
-      fullPath: '/cloud/stacks'
+      fullPath: '/cloud/stacks/'
       preLoaderRoute: typeof CloudStacksIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
@@ -810,6 +831,7 @@ const rootRouteChildren: RootRouteChildren = {
   CloudCostRoute: CloudCostRoute,
   CloudSettingsRoute: CloudSettingsRoute,
   CloudSummaryRoute: CloudSummaryRoute,
+  InfrastructureBlueprintsRoute: InfrastructureBlueprintsRoute,
   InfrastructureDeploymentRoute: InfrastructureDeploymentRoute,
   InfrastructureHostsRoute: InfrastructureHostsRoute,
   InfrastructureJobRoute: InfrastructureJobRoute,

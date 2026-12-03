@@ -9,9 +9,8 @@ directory under `envs/<stack>/`.
 - `versions.tf` — Terraform / provider version pins.
 - `main.tf` — VPC (2+ public subnets across AZs), IGW, IAM roles for cluster
   and nodes, EKS control plane, and managed node groups.
-- `backend.tf` — encrypted, versioned S3 state with DynamoDB locking.
-- `.terraform.lock.hcl` — committed provider selections for repeatable runs.
-- AWS authentication uses the standard credential chain; prefer an IAM role.
+- `backend.tf` — local backend (edit + `backend.hcl` for S3 remote state).
+- `credentials.auto.tfvars.example` — sample for the encrypted API keys.
 
 ## Scope
 EKS control plane + managed node groups on a public VPC. Extendable to

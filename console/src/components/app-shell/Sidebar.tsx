@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import {
-  Cloud, PieChart, Layers, Plus, Settings2, Server, Shield, KeyRound, BookOpen, ScrollText, FileCode, ChevronsLeft, ChevronsRight, Home, ShieldCheck, Plug, Cpu, Users, Calculator, Rocket, LayoutTemplate, Library, Network, GitBranch, History,
+  Cloud, PieChart, Layers, Plus, Settings2, Server, Shield, KeyRound, BookOpen, ScrollText, FileCode, ChevronsLeft, ChevronsRight, Home, ShieldCheck, Plug, Cpu, Users, Calculator, Rocket, Hexagon, Library, Network, GitBranch, History, Github,
 } from "lucide-react";
 import logoSvg from "@/assets/opensible-logo.png";
 import { useT } from "@/lib/i18n";
@@ -26,6 +26,7 @@ export function AppSidebar() {
   const infra: Item[] = [
     { to: "/infrastructure/deployment", label: t("nav.deployment"), icon: Rocket },
     { to: "/infrastructure/templates", label: t("nav.jobsTemplates"), icon: Library },
+    { to: "/infrastructure/blueprints", label: t("nav.stackHubBlueprints"), icon: Hexagon },
     { to: "/infrastructure/hosts", label: t("nav.hosts"), icon: Network },
     { to: "/infrastructure/playbooks-roles", label: t("nav.playbooksRoles"), icon: BookOpen },
     { to: "/infrastructure/vaults-secrets", label: t("nav.vaultsSecrets"), icon: ShieldCheck },
@@ -39,9 +40,9 @@ export function AppSidebar() {
     { to: "/cloud/settings", label: t("nav.projectSettings"), icon: Settings2 },
   ];
   const cicd: Item[] = [
-  { to: "/cicd/pipelines", label: "Pipelines", icon: GitBranch },
-  { to: "/cicd/runs", label: "Run History", icon: History },
-];
+    { to: "/cicd/pipelines", label: "Pipelines", icon: GitBranch },
+    { to: "/cicd/runs", label: "Run History", icon: History },
+  ];
   const system: Item[] = [
     { to: "/system/settings", label: t("nav.settings"), icon: Settings2 },
     { to: "/system/users", label: t("nav.usersManagement"), icon: Users },
@@ -53,7 +54,7 @@ export function AppSidebar() {
   return (
     <aside
       className={cn(
-        "hidden md:flex shrink-0 flex-col text-[var(--color-sidebar-foreground)] bg-[var(--color-sidebar)] transition-[width] duration-200",
+        "hidden md:flex shrink-0 flex-col font-[var(--font-sidebar)] text-[var(--color-sidebar-foreground)] bg-[var(--color-sidebar)] transition-[width] duration-200",
         collapsed ? "w-16" : "w-64"
       )}
     >
@@ -63,18 +64,29 @@ export function AppSidebar() {
           <img src={logoSvg} className="h-9 w-9" alt="OpenSible" />
         </div>
         {!collapsed && (
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="font-semibold text-base truncate">{t("app.name")}</div>
           </div>
         )}
+        {!collapsed && (
+          <a
+            href="https://github.com/opensible/opensible"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="OpenSible on GitHub"
+            className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg text-[var(--color-sidebar-muted)] hover:text-[var(--color-sidebar-accent)] hover:bg-[var(--color-sidebar-active-bg)] transition-colors"
+          >
+            <Github className="h-[18px] w-[18px]" />
+          </a>
+        )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2 py-4 text-sm custom-scrollbar">
-       <Section title={t("nav.overview")} items={overview} pathname={pathname} collapsed={collapsed} />
-       <Section title={t("nav.cloud")} items={cloud} pathname={pathname} collapsed={collapsed} />
-       <Section title={t("nav.infrastructure")} items={infra} pathname={pathname} collapsed={collapsed} />
-       <Section title={t("nav.cicd")} items={cicd} pathname={pathname} collapsed={collapsed} />
-       <Section title={t("nav.system")} items={system} pathname={pathname} collapsed={collapsed} />
+      <nav className="flex-1 overflow-y-auto py-4 custom-scrollbar">
+        <Section title={t("nav.overview")} items={overview} pathname={pathname} collapsed={collapsed} />
+        <Section title={t("nav.cloud")} items={cloud} pathname={pathname} collapsed={collapsed} />
+        <Section title={t("nav.infrastructure")} items={infra} pathname={pathname} collapsed={collapsed} />
+        <Section title="CI/CD" items={cicd} pathname={pathname} collapsed={collapsed} />
+        <Section title={t("nav.system")} items={system} pathname={pathname} collapsed={collapsed} />
       </nav>
 
       {/* Collapse toggle */}
@@ -99,9 +111,9 @@ function Section({ title, items, pathname, collapsed }: { title: string; items: 
   );
 
   return (
-    <div className="mb-5">
+    <div className="mb-4 px-2">
       {!collapsed && (
-        <div className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-sidebar-muted)]">{title}</div>
+        <div className="px-3 mb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--color-sidebar-muted)]">{title}</div>
       )}
       <ul className="space-y-0.5">
         {visibleItems.map(it => {
@@ -111,8 +123,9 @@ function Section({ title, items, pathname, collapsed }: { title: string; items: 
           );
           const active = matches && !hasMoreSpecific;
           const base = cn(
-            "relative flex items-center gap-3 rounded-lg transition-colors",
-            collapsed ? "justify-center px-2 py-2.5" : "px-3 py-2.5"
+            "relative flex min-h-11 items-center gap-3 rounded-lg transition-colors",
+            "text-[15px] font-normal tracking-normal leading-6",
+            collapsed ? "justify-center px-2 py-2" : "px-5 py-2"
           );
           if (it.disabled) {
             return (
@@ -132,10 +145,10 @@ function Section({ title, items, pathname, collapsed }: { title: string; items: 
                 className={cn(
                   base,
                   "text-[var(--color-sidebar-foreground)] hover:text-white hover:bg-[var(--color-sidebar-active-bg)]",
-                  active && "bg-[var(--color-sidebar-active-bg)] text-[var(--color-sidebar-accent)] font-medium"
+                  active && "bg-[var(--color-sidebar-active-bg)] text-[var(--color-sidebar-accent)] font-normal"
                 )}
               >
-                {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[var(--color-sidebar-accent)]" />}
+                {active && <span className="absolute -left-2 top-2 bottom-2 w-1 rounded-r bg-[var(--color-sidebar-accent)]" />}
                 <it.icon className="h-[18px] w-[18px] shrink-0" />
                 {!collapsed && <span className="truncate">{it.label}</span>}
               </Link>

@@ -1,10 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, CheckCircle2, Download, Search, Rocket, Bomb, RefreshCcw, RefreshCw, Clock,
-  GitBranch, GitPullRequestArrow, Edit, Trash2, KeyRound, AlertTriangle, Boxes, Github, Radar,
+  GitBranch, GitPullRequestArrow, Edit, Trash2, KeyRound, AlertTriangle, Boxes, Github, Radar, Settings, X,
+  MoreHorizontal, ChevronLeft, ChevronRight,
 } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { Breadcrumbs } from "@/components/app-shell/Breadcrumbs";
 import { Button } from "@/components/ui/button";
@@ -12,6 +17,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge, statusToVariant } from "@/components/ui/badge";
 import { VmInventoryDialog } from "@/components/cloud/VmInventoryDialog";
 import { RunFlowGraph } from "@/components/cloud/RunFlowGraph";
+import { PlanDiff } from "@/components/cloud/PlanDiff";
+import { PolicyGateCard } from "@/components/cloud/PolicyGateCard";
+import { StateManagementCard } from "@/components/cloud/StateManagementCard";
+import { StateStatusStrip, useStateOverview, RestoreStateDialog, type StateVersion } from "@/components/cloud/StateStatusStrip";
+
 import { ProvisioningLogDialog } from "@/routes/cloud/summary";
 import { api } from "@/lib/api";
 import { qk } from "@/lib/query";
@@ -96,7 +106,27 @@ function StackDetail() {
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [settingsOpen]);
+
+
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [restoreVersion, setRestoreVersion] = useState<StateVersion | null>(null);
+  const stateOverviewQ = useStateOverview(stackId);
+  const versionByRun = new Map<string, StateVersion>();
+  for (const v of stateOverviewQ.data?.versions || []) {
+    const ids = [v.run_id, ...(v.run_ids || [])].filter(Boolean) as string[];
+    for (const id of ids) {
+      if (!versionByRun.has(String(id))) versionByRun.set(String(id), v);
+    }
+  }
+
   const [flowLog, setFlowLog] = useState("");
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   
@@ -138,6 +168,33 @@ function StackDetail() {
     refetchInterval: 4000,
   });
   const stackRuns = (runsQ.data?.runs || []).filter((r) => r.stack === stackId);
+
+  const RUNS_PAGE_SIZE = 15;
+  const [runsPage, setRunsPage] = useState(0);
+  const runsPageCount = Math.max(1, Math.ceil(stackRuns.length / RUNS_PAGE_SIZE));
+  const currentRunsPage = Math.min(runsPage, runsPageCount - 1);
+  const pagedRuns = stackRuns.slice(currentRunsPage * RUNS_PAGE_SIZE, currentRunsPage * RUNS_PAGE_SIZE + RUNS_PAGE_SIZE);
+
+  const hydratedRef = useRef(false);
+  const latestRun = stackRuns[0];
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    if (running || !latestRun?.run_id) return;
+    hydratedRef.current = true;
+    (async () => {
+      try {
+        const run = await api<RunResp>(
+          "GET",
+          `/api/cloud/stacks/${encodeURIComponent(stackId)}/runs/${encodeURIComponent(latestRun.run_id)}`
+        );
+        setFlowLog(run.log ?? "");
+        setLastAction(latestRun.action || "plan");
+        setRunStatus({ status: run.status ?? latestRun.status, runId: latestRun.run_id, returncode: run.returncode });
+      } catch {
+        hydratedRef.current = false;
+      }
+    })();
+  }, [latestRun?.run_id, running, stackId]);
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
@@ -319,7 +376,26 @@ function StackDetail() {
               search={{ edit: stackId } as any}
             ><Edit className="h-4 w-4" /> Edit</Link>
           </Button>
-          <Button variant="destructive" size="sm" onClick={deleteStack} disabled={deleteMut.isPending}><Trash2 className="h-4 w-4" /> Delete</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" aria-label="More actions">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+                <Settings className="h-4 w-4 mr-2" /> Stack settings
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-[var(--color-destructive)] focus:text-[var(--color-destructive)] focus:bg-[var(--color-destructive)]/10"
+                onSelect={() => deleteStack()}
+                disabled={deleteMut.isPending}
+              >
+                <Trash2 className="h-4 w-4 mr-2" /> Delete stack
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -353,8 +429,9 @@ function StackDetail() {
           </Button>
         )}
         <Button variant="outline" onClick={() => setShowInventory(true)}>
-          <Boxes className="h-4 w-4" /> VM Inventory
+          <Boxes className="h-4 w-4" /> Inventory Resources
         </Button>
+
         {runStatus.status && (
           <div className="ml-auto text-xs flex items-center gap-2">
             <Badge variant={statusToVariant(runStatus.status)}>{runStatus.status}</Badge>
@@ -363,6 +440,10 @@ function StackDetail() {
           </div>
         )}
       </div>
+
+      <StateStatusStrip stackId={stackId} onManage={() => setSettingsOpen(true)} />
+
+
 
       <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-muted)]/40 px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
         <div className="text-xs text-[var(--color-muted-foreground)]">
@@ -403,7 +484,27 @@ function StackDetail() {
         </div>
       )}
 
+      {settingsOpen && createPortal(
+      <div className="fixed inset-0 z-[100] flex justify-end bg-black/50" onClick={() => setSettingsOpen(false)}>
+      <div
+        className="flex h-screen w-full max-w-2xl flex-col bg-[var(--color-card)] border-l border-[var(--color-border)] shadow-2xl animate-in slide-in-from-right duration-200"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-4 border-b border-[var(--color-border)] bg-[var(--color-card)] shrink-0">
+          <div>
+            <h3 className="text-base font-semibold flex items-center gap-2">
+              <Settings className="h-4 w-4" /> Settings
+            </h3>
+            <p className="text-xs text-[var(--color-muted-foreground)] mt-0.5 font-mono">{stackId}</p>
+          </div>
+          <button onClick={() => setSettingsOpen(false)} className="p-1 rounded hover:bg-[var(--color-muted)]" aria-label="Close settings">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
+
       <Card>
+
         <CardHeader className="flex flex-row items-start justify-between gap-4">
           <div>
             <CardTitle className="text-base flex items-center gap-2">
@@ -416,7 +517,7 @@ function StackDetail() {
             </CardTitle>
             <p className="text-xs text-[var(--color-muted-foreground)] mt-1 max-w-xl">
               Compares the live infrastructure against this stack's recorded state using a read-only
-              <code className="mx-1 font-mono">tofu plan -detailed-exitcode</code>
+              <code className="mx-1 font-mono">tofu plan -refresh-only</code>
               check. It never modifies infrastructure or writes state. Disabled by default.
             </p>
           </div>
@@ -457,7 +558,7 @@ function StackDetail() {
               </div>
               <div className="text-xs text-[var(--color-muted-foreground)]">
                 {drift?.status === "drifted"
-                  ? "The live infrastructure does not match the declared configuration. Review the plan, then Apply the code or update the code to accept the live configuration."
+                  ? "The live infrastructure no longer matches state. Run Refresh State to reconcile state, or Apply to push your code back onto the infrastructure."
                   : drift?.status === "in_sync"
                   ? "No drift detected at the last check."
                   : drift?.status === "checking"
@@ -474,17 +575,36 @@ function StackDetail() {
         </CardContent>
       </Card>
 
+      <PolicyGateCard stackId={stackId} />
+
+      <StateManagementCard stackId={stackId} />
+
+        </div>
+      </div>
+      </div>,
+      document.body
+      )}
+
+
+
+
 
 
       {(lastAction || running) && (
-        <RunFlowGraph
-          action={running || lastAction || "plan"}
-          log={flowLog}
-          status={runStatus.status}
-        />
+        <>
+          <RunFlowGraph
+            action={running || lastAction || "plan"}
+            log={flowLog}
+            status={runStatus.status}
+          />
+          <PlanDiff log={flowLog} action={running || lastAction || undefined} />
+        </>
       )}
 
+
+
       <Card>
+
         <CardHeader><CardTitle className="text-base">terraform.tfvars</CardTitle></CardHeader>
         <CardContent>
           <pre className="rounded-md bg-[var(--color-muted)] font-mono text-xs p-4 overflow-auto max-h-[400px] whitespace-pre">
@@ -521,12 +641,14 @@ function StackDetail() {
                     <th className="text-left px-3 py-2 font-medium">Duration</th>
                     <th className="text-left px-3 py-2 font-medium">Age</th>
                     <th className="text-left px-3 py-2 font-medium">Exit</th>
+                    <th className="text-left px-3 py-2 font-medium">State</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {stackRuns.map((r) => {
+                  {pagedRuns.map((r) => {
                     const startedSec = r.started_at ? Number(r.started_at) : undefined;
                     const finishedSec = r.finished_at ? Number(r.finished_at) : undefined;
+                    const snapshot = versionByRun.get(String(r.run_id));
                     return (
                     <tr
                       key={r.run_id}
@@ -542,11 +664,48 @@ function StackDetail() {
                       <td className="px-3 py-2 whitespace-nowrap text-[var(--color-muted-foreground)]">{fmtDurSec(startedSec, finishedSec)}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-[var(--color-muted-foreground)]">{fmtRelSec(startedSec)}</td>
                       <td className="px-3 py-2 font-mono text-[var(--color-muted-foreground)]">{r.returncode ?? "—"}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        {snapshot ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[10px]"
+                            title={`Roll back to the state captured before this ${r.action} run`}
+                            onClick={() => setRestoreVersion(snapshot)}
+                          >
+                            <RefreshCcw className="h-3 w-3 mr-1" /> Rollback to here
+                          </Button>
+                        ) : (
+                          <span
+                            className="text-[var(--color-muted-foreground)]"
+                            title="No state snapshot for this run — snapshots are captured for apply, destroy and refresh runs only."
+                          >
+                            —
+                          </span>
+                        )}
+                      </td>
+
                     </tr>
                     );
                   })}
                 </tbody>
               </table>
+              {runsPageCount > 1 && (
+                <div className="flex items-center justify-end gap-2 px-3 py-2 border-t border-[var(--color-border)] text-xs">
+                  <span className="text-[var(--color-muted-foreground)]">
+                    Showing {currentRunsPage * RUNS_PAGE_SIZE + 1}–{Math.min(stackRuns.length, (currentRunsPage + 1) * RUNS_PAGE_SIZE)} of {stackRuns.length} runs
+                  </span>
+
+                  <Button variant="outline" size="sm" className="h-6 px-2"
+                    onClick={() => setRunsPage((p) => Math.max(0, p - 1))} disabled={currentRunsPage === 0}>
+                    <ChevronLeft className="h-3 w-3" />
+                  </Button>
+                  <Button variant="outline" size="sm" className="h-6 px-2"
+                    onClick={() => setRunsPage((p) => Math.min(runsPageCount - 1, p + 1))} disabled={currentRunsPage >= runsPageCount - 1}>
+                    <ChevronRight className="h-3 w-3" />
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>
@@ -589,6 +748,10 @@ function StackDetail() {
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => { setConfirmDelete(false); deleteMut.mutate(); }}
       />
+
+      {restoreVersion && (
+        <RestoreStateDialog stackId={stackId} version={restoreVersion} onClose={() => setRestoreVersion(null)} />
+      )}
 
       {showInventory && <VmInventoryDialog stackId={stackId} onClose={() => setShowInventory(false)} />}
     </div>

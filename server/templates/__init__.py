@@ -14,11 +14,14 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from .validation import TemplateValidationError
+
 from . import docker_compose as _docker_compose
 from . import nginx_reverse_proxy as _nginx_rp
 from . import k3s_bootstrap as _k3s
 from . import k8s_cluster as _k8s_cluster
 from . import k8s_manifests as _k8s_manifests
+from . import k8s_uninstall as _k8s_uninstall
 from . import system_update as _sysupd
 from . import docker_engine as _dockereng
 from . import manage_users as _manage_users
@@ -41,6 +44,7 @@ from . import node_exporter as _node_exporter
 from . import metrics_server as _metrics_server
 from . import grafana_oss as _grafana_oss
 from . import generic as _generic
+from . import retail_store_eks as _retail_store_eks
 
 
 
@@ -52,6 +56,7 @@ _REGISTRY: Dict[str, Any] = {
         _k3s,
         _k8s_cluster,
         _k8s_manifests,
+        _k8s_uninstall,
         _sysupd,
         _dockereng,
         _manage_users,
@@ -73,6 +78,7 @@ _REGISTRY: Dict[str, Any] = {
         _node_exporter,
         _metrics_server,
         _grafana_oss,
+        _retail_store_eks,
     )
 }
 

@@ -1,5 +1,18 @@
+variable "aws_access_key" {
+  type        = string
+  sensitive   = true
+  description = "AWS access key ID."
+}
+
+variable "aws_secret_key" {
+  type        = string
+  sensitive   = true
+  description = "AWS secret access key."
+}
+
 variable "env" {
   type        = string
+  default     = "dev"
   description = "Short environment tag (dev / sit / prod)."
 }
 
@@ -10,22 +23,25 @@ variable "project_name" {
 
 variable "region" {
   type        = string
+  default     = "us-east-1"
   description = "AWS region."
 }
 
 variable "kubernetes_version" {
   type        = string
-  description = "EKS Kubernetes control plane version supported in the selected AWS region."
+  default     = "1.30"
+  description = "EKS Kubernetes control plane version (e.g. 1.28, 1.29, 1.30)."
 }
 
 # ---------- Networking ----------
 variable "vpc_cidr" {
-  type        = string
-  description = "CIDR block for the EKS VPC."
+  type    = string
+  default = "10.30.0.0/16"
 }
 
 variable "public_subnet_cidrs" {
   type        = list(string)
+  default     = ["10.30.1.0/24", "10.30.2.0/24"]
   description = "Public subnet CIDRs — one per AZ. Must contain at least 2 for EKS."
 }
 
@@ -37,22 +53,26 @@ variable "availability_zones" {
 
 variable "endpoint_public_access" {
   type        = bool
+  default     = true
   description = "Expose the EKS control plane API endpoint publicly."
 }
 
 variable "endpoint_private_access" {
   type        = bool
+  default     = false
   description = "Expose the EKS control plane API endpoint inside the VPC."
 }
 
 variable "public_access_cidrs" {
   type        = list(string)
+  default     = ["0.0.0.0/0"]
   description = "CIDRs allowed to reach the public EKS API endpoint."
 }
 
 # ---------- IAM roles ----------
 variable "create_iam_roles" {
   type        = bool
+  default     = true
   description = "When true, OpenSible creates the EKS cluster and node IAM roles. When false, provide existing role ARNs."
 }
 
@@ -70,17 +90,18 @@ variable "existing_node_role_arn" {
 
 # ---------- Primary node group ----------
 variable "primary_instance_type" {
-  type        = string
-  description = "EC2 instance type for the primary managed node group."
+  type    = string
+  default = "t3.medium"
 }
 
 variable "primary_disk_size_gb" {
-  type        = number
-  description = "Root volume size in GiB for primary worker nodes."
+  type    = number
+  default = 50
 }
 
 variable "primary_capacity_type" {
   type        = string
+  default     = "ON_DEMAND"
   description = "ON_DEMAND or SPOT."
   validation {
     condition     = contains(["ON_DEMAND", "SPOT"], var.primary_capacity_type)
@@ -89,28 +110,28 @@ variable "primary_capacity_type" {
 }
 
 variable "primary_ami_type" {
-  type        = string
-  description = "EKS optimized AMI type for primary worker nodes."
+  type    = string
+  default = "AL2023_x86_64_STANDARD"
 }
 
 variable "primary_enable_autoscaling" {
-  type        = bool
-  description = "Whether the primary node group uses the configured min and max sizes."
+  type    = bool
+  default = true
 }
 
 variable "primary_desired_size" {
-  type        = number
-  description = "Fixed desired node count when autoscaling is disabled."
+  type    = number
+  default = 2
 }
 
 variable "primary_min_size" {
-  type        = number
-  description = "Minimum primary node count when autoscaling is enabled."
+  type    = number
+  default = 1
 }
 
 variable "primary_max_size" {
-  type        = number
-  description = "Maximum primary node count when autoscaling is enabled."
+  type    = number
+  default = 5
 }
 
 # ---------- Extra node groups ----------

@@ -1317,26 +1317,6 @@ class SourceSyncService:
                         local_item_path = repo_dir / item.name
                         shutil.copy2(item, local_item_path)
                         logger.info(f"Copied file from Git base: {item.name}")
-
-                # Standard Ansible variable directories live beside the
-                # inventory and playbooks. They are not repoLayout entities,
-                # but must follow a Git pull so inventory variable resolution
-                # is identical on every worker.
-                for vars_dir_name in ('group_vars', 'host_vars'):
-                    git_vars_dir = git_base / vars_dir_name
-                    local_vars_dir = repo_dir / vars_dir_name
-                    if not git_vars_dir.is_dir():
-                        continue
-                    if local_vars_dir.exists():
-                        if local_vars_dir.is_dir():
-                            shutil.rmtree(local_vars_dir)
-                        else:
-                            local_vars_dir.unlink()
-                    shutil.copytree(git_vars_dir, local_vars_dir)
-                    logger.info(
-                        "Synced standard Ansible variables directory "
-                        f"'{vars_dir_name}' from Git"
-                    )
                 
                 # Compute revision ( commit hash)
                 original_cwd = os.getcwd()
@@ -1982,3 +1962,4 @@ class SourceSyncService:
             # Start cleanup thread
             cleanup_thread = threading.Thread(target=cleanup_job, daemon=True)
             cleanup_thread.start()
+

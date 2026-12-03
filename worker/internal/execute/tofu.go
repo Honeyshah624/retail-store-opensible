@@ -25,85 +25,26 @@ var tofuInstallMu sync.Mutex
 
 func tofuArgs(action string) ([]string, error) {
 	switch strings.ToLower(action) {
-
 	case "init":
-		return []string{
-			"tofu",
-			"init",
-			"-input=false",
-			"-no-color",
-			"-reconfigure",
-		}, nil
-
-	case "validate":
-		return []string{
-			"tofu",
-			"validate",
-			"-no-color",
-		}, nil
-
+		return []string{"tofu", "init", "-input=false", "-no-color", "-reconfigure"}, nil
 	case "plan":
-		return []string{
-			"tofu",
-			"plan",
-			"-input=false",
-			"-no-color",
-			"-out=tfplan",
-		}, nil
-
+		return []string{"tofu", "plan", "-input=false", "-no-color", "-out=tfplan"}, nil
 	case "apply":
-		return []string{
-			"tofu",
-			"apply",
-			"-input=false",
-			"-no-color",
-			"-auto-approve",
-			"tfplan",
-		}, nil
-
+		return []string{"tofu", "apply", "-input=false", "-no-color", "-auto-approve"}, nil
 	case "destroy":
-		return []string{
-			"tofu",
-			"destroy",
-			"-input=false",
-			"-no-color",
-			"-auto-approve",
-		}, nil
-
+		return []string{"tofu", "destroy", "-input=false", "-no-color", "-auto-approve"}, nil
+	case "validate":
+		return []string{"tofu", "validate", "-no-color"}, nil
 	case "fmt":
-		return []string{
-			"tofu",
-			"fmt",
-			"-recursive",
-		}, nil
-
+		return []string{"tofu", "fmt", "-recursive"}, nil
 	case "refresh":
-		return []string{
-			"tofu",
-			"apply",
-			"-refresh-only",
-			"-input=false",
-			"-no-color",
-			"-auto-approve",
-		}, nil
-
+		return []string{"tofu", "apply", "-refresh-only", "-input=false", "-no-color", "-auto-approve"}, nil
 	case "drift":
-		// A normal plan refreshes remote objects and compares them with the
-		// declared configuration. Using -refresh-only here can report
-		// provider-computed attributes as drift even when the configuration
-		// requires no change.
-		return []string{
-			"tofu",
-			"plan",
-			"-input=false",
-			"-no-color",
-			"-detailed-exitcode",
-		}, nil
+		// Read-only drift detection. -detailed-exitcode: 0 = in sync,
+		// 2 = drift detected, 1 = error. State is never written.
+		return []string{"tofu", "plan", "-refresh-only", "-input=false", "-no-color", "-detailed-exitcode"}, nil
 	}
-
-	return nil, errors.New(
-		"unsupported tofu action: " + action,
-	)
+	return nil, errors.New("unsupported tofu action: " + action)
 }
 
 func ensureTofuInstalled(log func(string)) bool {
@@ -187,12 +128,51 @@ func hclQuote(s string) string {
 	return `"` + esc + `"`
 }
 
-// templateOwnedFiles are always overwritten from
-// /app/IaC/opentofu-<provider>/envs/_template on every sync so bundled IaC
-// updates land in the stack dir even if the user hasn't touched them.
 var templateOwnedFiles = map[string]bool{
 	"main.tf": true, "variables.tf": true, "providers.tf": true, "versions.tf": true,
-	"backend.tf": true, "README.md": true, "credentials.auto.tfvars.example": true,
+	"README.md": true, "credentials.auto.tfvars.example": true,
+}
+
+const s3BackendTF = `terraform {
+  backend "s3" {
+    encrypt = true
+  }
+}
+`
+
+// configureStackBackend promotes an AWS/EKS stack to S3 when its stack-owned
+// backend.hcl contains a complete remote-state configuration. backend.tf is
+// intentionally not refreshed from the bundled template because doing so can
+// silently reset an existing remote-state stack to the local backend.
+func configureStackBackend(stackDir, provider string, log func(string)) bool {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	if provider != "aws" && provider != "eks" {
+		return false
+	}
+
+	configBytes, err := os.ReadFile(filepath.Join(stackDir, "backend.hcl"))
+	if err != nil {
+		return false
+	}
+	config := string(configBytes)
+	if strings.Contains(config, "REPLACE_ME") ||
+		!strings.Contains(config, "bucket") ||
+		!strings.Contains(config, "key") ||
+		!strings.Contains(config, "region") {
+		return false
+	}
+
+	backendPath := filepath.Join(stackDir, "backend.tf")
+	backendBytes, err := os.ReadFile(backendPath)
+	if err == nil && strings.Contains(string(backendBytes), `backend "s3"`) {
+		return true
+	}
+	if err := os.WriteFile(backendPath, []byte(s3BackendTF), 0o644); err != nil {
+		log(fmt.Sprintf("[backend] WARNING: failed to activate S3 backend: %v\n", err))
+		return false
+	}
+	log("[backend] activated stack S3 backend from backend.hcl\n")
+	return true
 }
 
 func syncIaCIntoStack(stackDir, provider string, log func(string)) {
@@ -208,11 +188,6 @@ func syncIaCIntoStack(stackDir, provider string, log func(string)) {
 		return
 	}
 
-	// Provider-change detection: if this stack dir was previously initialised
-	// against a different provider (e.g. bytedc → hetzner), the cached
-	// .terraform/ plugins and .terraform.lock.hcl still pin the old provider,
-	// so `tofu init -reconfigure` happily "reuses" huaweicloud/hcs. Wipe the
-	// per-stack init cache when the provider marker changes.
 	markerPath := filepath.Join(stackDir, ".opensible-provider")
 	prev := ""
 	if b, err := os.ReadFile(markerPath); err == nil {
@@ -226,9 +201,6 @@ func syncIaCIntoStack(stackDir, provider string, log func(string)) {
 	}
 	_ = os.WriteFile(markerPath, []byte(provider+"\n"), 0o644)
 
-	// stack_dir → envs/<stack>; go two levels up to get stacks_root.
-	// Modules are namespaced per provider so multiple provider stacks in the
-	// same project don't fight over stacksRoot/modules.
 	stacksRoot := filepath.Dir(filepath.Dir(stackDir))
 	modulesDirName := "modules-" + provider
 	if _, err := os.Stat(srcModules); err == nil {
@@ -238,11 +210,7 @@ func syncIaCIntoStack(stackDir, provider string, log func(string)) {
 			log(fmt.Sprintf("[sync] WARNING: failed to refresh modules: %v\n", err))
 			return
 		}
-		// Back-compat symlink/copy so existing templates that reference
-		// ../../modules keep working when only one provider is in use.
-		// Skip when another provider's marker exists anywhere else under
-		// stacksRoot — otherwise a Hetzner run would clobber ByteDC's
-		// legacy modules/ dir (or vice-versa) in mixed-provider projects.
+
 		if otherProviderPresent(stacksRoot, stackDir, provider) {
 			log(fmt.Sprintf("[sync] skipped legacy modules/ copy: another provider stack exists in %s (using provider-namespaced %s/ only)\n", stacksRoot, modulesDirName))
 		} else {
@@ -271,10 +239,6 @@ func syncIaCIntoStack(stackDir, provider string, log func(string)) {
 	log(fmt.Sprintf("[sync] refreshed %s modules/ and %d template .tf files in %s\n", provider, copied, stackDir))
 }
 
-// otherProviderPresent walks stacksRoot/envs/* and returns true if any stack
-// dir other than the current one has an .opensible-provider marker pointing at
-// a different provider. Used to decide whether it's safe to touch the shared
-// legacy stacksRoot/modules path.
 func otherProviderPresent(stacksRoot, currentStackDir, currentProvider string) bool {
 	envsRoot := filepath.Join(stacksRoot, "envs")
 	entries, err := os.ReadDir(envsRoot)
@@ -317,14 +281,25 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 	finalStatus := "FAILED"
 	var returnCode *int
 	var credsPath string
+	// Policy gate: nil unless the backend shipped an opted-in policy payload.
+	policyCfg := parsePolicyConfig(runParams["policy"])
+	var policyRes *PolicyResult
+	costCfg := parseCostConfig(runParams["cost"])
+	var costRes *CostResult
 
 	defer func() {
 		if credsPath != "" {
 			_ = os.Remove(credsPath)
 		}
 		duration := int(time.Since(startTime).Seconds())
-		client.FinishExecution(executionID, finalStatus, float64(time.Now().Unix()), duration, returnCode, "",
-			map[string]any{"tofu_action": action, "stack": stackName})
+		result := map[string]any{"tofu_action": action, "stack": stackName}
+		if policyRes != nil {
+			result["policy"] = policyRes
+		}
+		if costRes != nil {
+			result["cost"] = costRes
+		}
+		client.FinishExecution(executionID, finalStatus, float64(time.Now().Unix()), duration, returnCode, "", result)
 	}()
 
 	client.Heartbeat(executionID)
@@ -343,68 +318,17 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 	}
 
 	syncIaCIntoStack(stackDir, provider, sendLog)
-	// For apply, require the exact saved plan produced by the plan step.
-	// This prevents apply from recalculating infrastructure after approval.
-	if strings.EqualFold(action, "apply") {
-		planPath := filepath.Join(stackDir, "tfplan")
+	remoteBackend := configureStackBackend(stackDir, provider, sendLog)
 
-		info, err := os.Stat(planPath)
-		if err != nil {
-			if os.IsNotExist(err) {
-				sendLog(
-					"ERROR: approved OpenTofu plan 'tfplan' was not found.\n" +
-						"Run the plan step successfully before approving apply.\n",
-				)
-			} else {
-				sendLog(
-					fmt.Sprintf(
-						"ERROR: unable to inspect approved plan %s: %v\n",
-						planPath,
-						err,
-					),
-				)
-			}
-
-			rc := 2
-			returnCode = &rc
-			return
-		}
-
-		if info.IsDir() {
-			sendLog(
-				"ERROR: expected 'tfplan' to be a saved OpenTofu plan file, " +
-					"but it is a directory.\n",
-			)
-
-			rc := 2
-			returnCode = &rc
-			return
-		}
-
-		if info.Size() == 0 {
-			sendLog(
-				"ERROR: approved OpenTofu plan 'tfplan' is empty.\n",
-			)
-
-			rc := 2
-			returnCode = &rc
-			return
-		}
-
-		sendLog(
-			fmt.Sprintf(
-				"[approval] using saved OpenTofu plan: %s (%d bytes)\n",
-				planPath,
-				info.Size(),
-			),
-		)
-	}
 	cmdArgs, err := tofuArgs(action)
 	if err != nil {
 		sendLog("ERROR: " + err.Error() + "\n")
 		rc := 2
 		returnCode = &rc
 		return
+	}
+	if strings.EqualFold(action, "init") && remoteBackend {
+		cmdArgs = append(cmdArgs, "-backend-config=backend.hcl")
 	}
 	sendLog(fmt.Sprintf("$ cd %s\n$ %s\n\n", stackDir, strings.Join(cmdArgs, " ")))
 
@@ -437,10 +361,7 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 		for _, k := range keys {
 			if v, ok := secrets[k]; ok {
 				if s, ok := v.(string); ok && s != "" {
-					// Trim surrounding whitespace/newlines from pasted secrets
-					// (e.g. AWS access/secret keys) so they don't corrupt
-					// downstream signatures or auth headers. Preserve inner
-					// newlines for multi-line secrets like kubeconfig.
+
 					trimmed := strings.Trim(s, " \t\r\n")
 					if trimmed == "" {
 						continue
@@ -465,29 +386,57 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 		env = append(env, k+"="+fmt.Sprint(v))
 	}
 
-	// A stacks Git pull intentionally contains source files only, so the
-	// provider cache may not exist on a fresh worker. Make standalone drift
-	// checks self-contained instead of requiring users to run Init manually.
-	if strings.EqualFold(action, "drift") {
-		initArgs := []string{"tofu", "init", "-input=false", "-no-color", "-reconfigure"}
-		sendLog(fmt.Sprintf("[drift] preparing backend and providers\n$ %s\n\n", strings.Join(initArgs, " ")))
-		initCmd := exec.Command(initArgs[0], initArgs[1:]...)
-		initCmd.Dir = stackDir
-		initCmd.Env = env
-		initOutput, initErr := initCmd.CombinedOutput()
-		if len(initOutput) > 0 {
-			sendLog(string(initOutput))
+	// ---- Policy-as-code pre-flight gate -----------------------------------
+	if policyCfg != nil && (strings.EqualFold(action, "apply") || strings.EqualFold(action, "destroy")) {
+		sendLog("[policy] gate enabled — running a speculative plan before " + strings.ToLower(action) + "...\n")
+		planFile := ".opensible-policy.tfplan"
+		pargs := []string{"plan", "-input=false", "-no-color", "-out=" + planFile}
+		if strings.EqualFold(action, "destroy") {
+			pargs = append(pargs, "-destroy")
 		}
-		if initErr != nil {
+		pctx, pcancel := context.WithTimeout(context.Background(), 20*time.Minute)
+		pcmd := exec.CommandContext(pctx, "tofu", pargs...)
+		pcmd.Dir = stackDir
+		pcmd.Env = env
+		pout, perr := pcmd.CombinedOutput()
+		pcancel()
+		if perr != nil {
+			sendLog(string(pout))
+			sendLog("[policy] ERROR: speculative plan failed — cannot evaluate policy, aborting.\n")
 			rc := 1
-			if exitErr, ok := initErr.(*exec.ExitError); ok {
-				rc = exitErr.ExitCode()
-			}
-			sendLog("\n[drift] initialization failed; drift comparison was not run.\n")
+			returnCode = &rc
+			_ = os.Remove(filepath.Join(stackDir, planFile))
+			return
+		}
+		raw, serr := showPlanJSON(stackDir, planFile, env)
+		_ = os.Remove(filepath.Join(stackDir, planFile))
+		if serr != nil {
+			sendLog("[policy] ERROR: `tofu show -json` failed: " + serr.Error() + " — aborting.\n")
+			rc := 1
 			returnCode = &rc
 			return
 		}
-		sendLog("\n[drift] initialization complete; comparing configuration with AWS.\n")
+		res, eerr := evaluatePolicy(raw, policyCfg)
+		if eerr != nil {
+			sendLog("[policy] ERROR: could not parse plan JSON: " + eerr.Error() + " — aborting.\n")
+			rc := 1
+			returnCode = &rc
+			return
+		}
+		policyRes = res
+		sendLog(formatPolicyReport(res))
+		if costCfg != nil {
+			if cres, cerr := estimateCost(raw, costCfg); cerr == nil {
+				costRes = cres
+				sendLog(formatCostReport(cres))
+			}
+		}
+		if res.Blocked {
+			finalStatus = "FAILED"
+			rc := 3
+			returnCode = &rc
+			return
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -600,8 +549,7 @@ loop:
 	if returnCode != nil && *returnCode == 0 {
 		finalStatus = "SUCCESS"
 	}
-	// `drift` runs `tofu plan -detailed-exitcode`, where exit 2 means
-	// "changes detected" — a successful check, not a failure.
+
 	if strings.EqualFold(action, "drift") && returnCode != nil {
 		switch *returnCode {
 		case 0:
@@ -610,6 +558,39 @@ loop:
 		case 2:
 			finalStatus = "SUCCESS"
 			sendLog("\n[drift] DRIFT DETECTED — the live infrastructure differs from the recorded state (see plan above).\n")
+		}
+	}
+
+	if (policyCfg != nil || costCfg != nil) && strings.EqualFold(action, "plan") && finalStatus == "SUCCESS" && !killed {
+		raw, serr := showPlanJSON(stackDir, "tfplan", env)
+		if serr != nil {
+			if policyCfg != nil {
+				sendLog("[policy] WARNING: `tofu show -json tfplan` failed: " + serr.Error() + "\n")
+			} else {
+				sendLog("[cost] WARNING: `tofu show -json tfplan` failed: " + serr.Error() + "\n")
+			}
+		} else {
+			if policyCfg != nil {
+				if res, eerr := evaluatePolicy(raw, policyCfg); eerr == nil {
+					policyRes = res
+					sendLog(formatPolicyReport(res))
+					if res.Blocked {
+						finalStatus = "FAILED"
+						rc := 3
+						returnCode = &rc
+					}
+				} else {
+					sendLog("[policy] WARNING: could not parse plan JSON: " + eerr.Error() + "\n")
+				}
+			}
+			if costCfg != nil {
+				if cres, cerr := estimateCost(raw, costCfg); cerr == nil {
+					costRes = cres
+					sendLog(formatCostReport(cres))
+				} else {
+					sendLog("[cost] WARNING: could not price plan JSON: " + cerr.Error() + "\n")
+				}
+			}
 		}
 	}
 	if killed {

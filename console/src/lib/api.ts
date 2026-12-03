@@ -68,13 +68,12 @@ export async function api<T = unknown>(
   };
   // Allow `_current` placeholder in path for project-scoped endpoints.
   const realPath = projectId ? path.replace("/_current/", `/${encodeURIComponent(projectId)}/`) : path;
-  const { headers: _initHeaders, ...requestInit } = init ?? {};
   const res = await fetch(realPath, {
-    ...requestInit,
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     credentials: "include",
+    ...init,
   });
   if (res.status === 401) {
     setToken(null);
