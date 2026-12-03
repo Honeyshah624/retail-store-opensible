@@ -12,6 +12,7 @@ availability_zones  = []
 endpoint_public_access  = true
 endpoint_private_access = true
 public_access_cidrs = [
+  "43.241.144.176/32",
   "182.76.141.104/29",
   "115.112.142.32/29",
   "14.97.73.248/29",

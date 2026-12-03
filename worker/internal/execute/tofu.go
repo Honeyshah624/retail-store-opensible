@@ -130,7 +130,49 @@ func hclQuote(s string) string {
 
 var templateOwnedFiles = map[string]bool{
 	"main.tf": true, "variables.tf": true, "providers.tf": true, "versions.tf": true,
-	"backend.tf": true, "README.md": true, "credentials.auto.tfvars.example": true,
+	"README.md": true, "credentials.auto.tfvars.example": true,
+}
+
+const s3BackendTF = `terraform {
+  backend "s3" {
+    encrypt = true
+  }
+}
+`
+
+// configureStackBackend promotes an AWS/EKS stack to S3 when its stack-owned
+// backend.hcl contains a complete remote-state configuration. backend.tf is
+// intentionally not refreshed from the bundled template because doing so can
+// silently reset an existing remote-state stack to the local backend.
+func configureStackBackend(stackDir, provider string, log func(string)) bool {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	if provider != "aws" && provider != "eks" {
+		return false
+	}
+
+	configBytes, err := os.ReadFile(filepath.Join(stackDir, "backend.hcl"))
+	if err != nil {
+		return false
+	}
+	config := string(configBytes)
+	if strings.Contains(config, "REPLACE_ME") ||
+		!strings.Contains(config, "bucket") ||
+		!strings.Contains(config, "key") ||
+		!strings.Contains(config, "region") {
+		return false
+	}
+
+	backendPath := filepath.Join(stackDir, "backend.tf")
+	backendBytes, err := os.ReadFile(backendPath)
+	if err == nil && strings.Contains(string(backendBytes), `backend "s3"`) {
+		return true
+	}
+	if err := os.WriteFile(backendPath, []byte(s3BackendTF), 0o644); err != nil {
+		log(fmt.Sprintf("[backend] WARNING: failed to activate S3 backend: %v\n", err))
+		return false
+	}
+	log("[backend] activated stack S3 backend from backend.hcl\n")
+	return true
 }
 
 func syncIaCIntoStack(stackDir, provider string, log func(string)) {
@@ -159,7 +201,6 @@ func syncIaCIntoStack(stackDir, provider string, log func(string)) {
 	}
 	_ = os.WriteFile(markerPath, []byte(provider+"\n"), 0o644)
 
-
 	stacksRoot := filepath.Dir(filepath.Dir(stackDir))
 	modulesDirName := "modules-" + provider
 	if _, err := os.Stat(srcModules); err == nil {
@@ -169,7 +210,7 @@ func syncIaCIntoStack(stackDir, provider string, log func(string)) {
 			log(fmt.Sprintf("[sync] WARNING: failed to refresh modules: %v\n", err))
 			return
 		}
-	
+
 		if otherProviderPresent(stacksRoot, stackDir, provider) {
 			log(fmt.Sprintf("[sync] skipped legacy modules/ copy: another provider stack exists in %s (using provider-namespaced %s/ only)\n", stacksRoot, modulesDirName))
 		} else {
@@ -197,7 +238,6 @@ func syncIaCIntoStack(stackDir, provider string, log func(string)) {
 	}
 	log(fmt.Sprintf("[sync] refreshed %s modules/ and %d template .tf files in %s\n", provider, copied, stackDir))
 }
-
 
 func otherProviderPresent(stacksRoot, currentStackDir, currentProvider string) bool {
 	envsRoot := filepath.Join(stacksRoot, "envs")
@@ -278,6 +318,7 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 	}
 
 	syncIaCIntoStack(stackDir, provider, sendLog)
+	remoteBackend := configureStackBackend(stackDir, provider, sendLog)
 
 	cmdArgs, err := tofuArgs(action)
 	if err != nil {
@@ -285,6 +326,9 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 		rc := 2
 		returnCode = &rc
 		return
+	}
+	if strings.EqualFold(action, "init") && remoteBackend {
+		cmdArgs = append(cmdArgs, "-backend-config=backend.hcl")
 	}
 	sendLog(fmt.Sprintf("$ cd %s\n$ %s\n\n", stackDir, strings.Join(cmdArgs, " ")))
 
@@ -317,7 +361,7 @@ func executeTofuRun(executionID string, execData map[string]any, projectID strin
 		for _, k := range keys {
 			if v, ok := secrets[k]; ok {
 				if s, ok := v.(string); ok && s != "" {
-				
+
 					trimmed := strings.Trim(s, " \t\r\n")
 					if trimmed == "" {
 						continue
@@ -516,7 +560,7 @@ loop:
 			sendLog("\n[drift] DRIFT DETECTED — the live infrastructure differs from the recorded state (see plan above).\n")
 		}
 	}
-	
+
 	if (policyCfg != nil || costCfg != nil) && strings.EqualFold(action, "plan") && finalStatus == "SUCCESS" && !killed {
 		raw, serr := showPlanJSON(stackDir, "tfplan", env)
 		if serr != nil {

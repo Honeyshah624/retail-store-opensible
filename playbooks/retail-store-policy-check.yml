@@ -15,15 +15,17 @@
       ansible.builtin.shell: |
         set -euo pipefail
 
-        # The worker launches Ansible with the OpenSible project directory as
-        # its working directory. Use the real process directory instead of the
-        # inherited PWD environment variable, which may still point elsewhere.
-        project_dir=$(pwd -P)
+        # OpenSible executes a generated copy from
+        # <project>/runtime/generated_playbooks. Source runs live under
+        # <project>/repo/playbooks. In both layouts, ../.. from playbook_dir is
+        # the stable project root; the process working directory is not.
+        project_dir=$(cd {{ (playbook_dir ~ '/../..') | quote }} && pwd -P)
         stack_name={{ opentofu_stack_name | quote }}
         stack_dir="$project_dir/stacks/envs/$stack_name"
         policy_dir="$project_dir/repo/policies/opentofu"
         plan_file="$stack_dir/tfplan"
-        plan_json=$(mktemp /tmp/opensible-tfplan.XXXXXX.json)
+        # Alpine/BusyBox mktemp requires the XXXXXX placeholder at the end.
+        plan_json=$(mktemp /tmp/opensible-tfplan.XXXXXX)
         trap 'rm -f "$plan_json"' EXIT
 
         command -v tofu >/dev/null 2>&1 || {

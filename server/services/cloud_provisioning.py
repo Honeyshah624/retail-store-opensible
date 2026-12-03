@@ -118,9 +118,10 @@ _migrate_empty_s3_backend()
 # Template files (relative to envs/<stack>/) that are owned by the platform
 # and refreshed from the in-image _template on every stack write / run, so
 # upstream module/variable changes always reach existing stacks. Per-stack
-# files (terraform.tfvars, backend.hcl, credentials.*, state) are preserved.
+# files (terraform.tfvars, backend.tf, backend.hcl, credentials.*, state) are
+# preserved so a configured remote backend is never reset to the default.
 _TEMPLATE_OWNED_FILES = {"main.tf", "variables.tf", "providers.tf", "versions.tf",
-                          "backend.tf", "README.md", "credentials.auto.tfvars.example"}
+                          "README.md", "credentials.auto.tfvars.example"}
 
 
 def _provider_iac_dir(provider: str) -> Path:
