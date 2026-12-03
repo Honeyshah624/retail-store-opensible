@@ -103,6 +103,12 @@ docker compose up -d --build
 
 Open <http://localhost:8089>. Follow the full setup, AWS prerequisites, UI
 walkthrough and cleanup procedure in [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
+For a screen-by-screen explanation, storage model and stakeholder FAQ, see
+[docs/README.md](docs/README.md).
+
+For a presenter-ready walkthrough of the platform and Retail Store EKS PoC,
+use [docs/demo.md](docs/demo.md).
+
 Upgrade provenance and retained customizations are recorded in
 [docs/UPSTREAM_UPGRADE.md](docs/UPSTREAM_UPGRADE.md).
 
@@ -148,7 +154,7 @@ SBOMs provide supply-chain transparency and support vulnerability, dependency, a
 ---
 ## Sponsors
 
-Thanks to our sponsors for supporting OpenSible! 
+Thanks to our sponsors for supporting OpenSible!
 
 <p align="left">
   <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker" width="90" />
