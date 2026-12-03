@@ -1,6 +1,4 @@
-# Non-secret reference values for the S3 backend declared in backend.tf.
-bucket         = "opensible-tofu-state-588804759102-ap-south-1"
-key            = "retail-store/dev/terraform.tfstate"
-region         = "ap-south-1"
-encrypt        = true
-dynamodb_table = "opensible-tofu-locks"
+# Remote backend config — edit before switching backend.tf to `backend "s3" {}`.
+bucket = "REPLACE_ME_TFSTATE_BUCKET"
+key    = "cloud-provisioning/eks.tfstate"
+region = ""

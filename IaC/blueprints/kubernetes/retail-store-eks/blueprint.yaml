@@ -1,0 +1,60 @@
+id: retail-store-eks
+name: Retail Store on Amazon EKS
+group: kubernetes
+category: Kubernetes
+description: Deploy the AWS Retail Store sample application to an existing EKS cluster.
+logo: https://cdn.simpleicons.org/amazonaws/FF9900
+tags: [aws, eks, kubernetes, helmfile, demo]
+author: Honeyshah624
+stars: 0
+available: true
+templateId: retail-store-eks
+filenameStem: retail-store-eks-deploy
+entrypoint: playbook.yml
+requires:
+  ansible: ">=2.14"
+  aws_cli: ">=2"
+  kubectl: ">=1.30"
+  helm: ">=3"
+  helmfile: ">=0.170"
+defaults:
+  aws_region: ap-south-1
+  eks_cluster_name: retail-store-dev-eks
+  kubernetes_namespace: default
+  retail_store_app_dir: /workspace/opensible/retail-store-sample-app/src/app
+  pod_ready_timeout: 600s
+  load_balancer_retries: 60
+  load_balancer_retry_delay_seconds: 10
+formSchema:
+  - key: aws_region
+    label: AWS region
+    type: text
+    required: true
+    group: Cluster
+  - key: eks_cluster_name
+    label: EKS cluster name
+    type: text
+    required: true
+    group: Cluster
+  - key: kubernetes_namespace
+    label: Kubernetes namespace
+    type: text
+    required: true
+    group: Application
+  - key: retail_store_app_dir
+    label: Application directory in worker
+    type: text
+    required: true
+    group: Application
+  - key: pod_ready_timeout
+    label: Pod readiness timeout
+    type: text
+    group: Validation
+  - key: load_balancer_retries
+    label: LoadBalancer checks
+    type: number
+    group: Validation
+  - key: load_balancer_retry_delay_seconds
+    label: Seconds between checks
+    type: number
+    group: Validation

@@ -1,15 +1,5 @@
 """
 Cloud Provisioning — OpenTofu/Terraform stack management.
-
-Exposes a Flask Blueprint with endpoints to:
-  * list available providers (ByteDC active, AWS coming soon)
-  * return the wizard schema (derived from the ByteDC variables.tf)
-  * CRUD stacks under IaC/opentofu-bytedc/envs/<name>/
-  * run `tofu init|plan|apply|destroy` and stream logs back
-
-Secrets (access_key, secret_key, ecs_admin_pass) are stored encrypted
-under data/cloud-provisioning/<stack>/secrets.enc and only materialised
-into a chmod-600 credentials.auto.tfvars at execution time.
 """
 from __future__ import annotations
 
@@ -128,9 +118,10 @@ _migrate_empty_s3_backend()
 # Template files (relative to envs/<stack>/) that are owned by the platform
 # and refreshed from the in-image _template on every stack write / run, so
 # upstream module/variable changes always reach existing stacks. Per-stack
-# files (terraform.tfvars, backend.hcl, credentials.*, state) are preserved.
+# files (terraform.tfvars, backend.tf, backend.hcl, credentials.*, state) are
+# preserved so a configured remote backend is never reset to the default.
 _TEMPLATE_OWNED_FILES = {"main.tf", "variables.tf", "providers.tf", "versions.tf",
-                          "backend.tf", "README.md", "credentials.auto.tfvars.example"}
+                          "README.md", "credentials.auto.tfvars.example"}
 
 
 def _provider_iac_dir(provider: str) -> Path:
@@ -584,6 +575,7 @@ def _list_stacks(project_id: Optional[str]) -> List[Dict[str, Any]]:
             "drift_enabled": meta.get("drift_enabled") is True,
             "drift_status": (_drift_status(project_id, entry.name)["status"]
                              if meta.get("drift_enabled") is True else "disabled"),
+            "policy_enabled": meta.get("policy_enabled") is True,
         })
     return out
 
@@ -823,81 +815,30 @@ _VALID_ACTIONS = {"init", "plan", "apply", "destroy", "validate", "fmt", "refres
 
 
 def _tofu_cmd(action: str) -> List[str]:
-
     if action == "init":
-        return [
-            "tofu",
-            "init",
-            "-input=false",
-            "-no-color",
-        ]
-
-    if action == "validate":
-        return [
-            "tofu",
-            "validate",
-            "-no-color",
-        ]
-
+        return ["tofu", "init", "-input=false", "-no-color"]
     if action == "plan":
-        return [
-            "tofu",
-            "plan",
-            "-input=false",
-            "-no-color",
-            "-out=tfplan",
-        ]
-
+        return ["tofu", "plan", "-input=false", "-no-color", "-out=tfplan"]
     if action == "apply":
-        # Apply exactly the previously generated and approved plan.
-        return [
-            "tofu",
-            "apply",
-            "-input=false",
-            "-no-color",
-            "-auto-approve",
-            "tfplan",
-        ]
-
+        return ["tofu", "apply", "-input=false", "-no-color", "-auto-approve"]
     if action == "destroy":
-        return [
-            "tofu",
-            "destroy",
-            "-input=false",
-            "-no-color",
-            "-auto-approve",
-        ]
-
+        return ["tofu", "destroy", "-input=false", "-no-color", "-auto-approve"]
+    if action == "validate":
+        return ["tofu", "validate", "-no-color"]
     if action == "fmt":
-        return [
-            "tofu",
-            "fmt",
-            "-recursive",
-        ]
-
+        return ["tofu", "fmt", "-recursive"]
     if action == "refresh":
-        return [
-            "tofu",
-            "apply",
-            "-refresh-only",
-            "-input=false",
-            "-no-color",
-            "-auto-approve",
-        ]
-
+        # apply -refresh-only updates state to match real-world resources
+        # without changing infrastructure. Recovers from drift; will NOT
+        # re-populate state that was deleted/lost.
+        return ["tofu", "apply", "-refresh-only", "-input=false", "-no-color", "-auto-approve"]
     if action == "drift":
-        # A normal plan refreshes remote objects and compares them with the
-        # declared configuration. A refresh-only plan can expose changes in
-        # provider-computed attributes that require no configuration update.
-        return [
-            "tofu",
-            "plan",
-            "-input=false",
-            "-no-color",
-            "-detailed-exitcode",
-        ]
-
+        # Read-only drift detection: refresh in-memory only and report whether
+        # the real world still matches state. -detailed-exitcode yields
+        # 0 = in sync, 2 = drift detected, 1 = error. Never writes state.
+        return ["tofu", "plan", "-refresh-only", "-input=false", "-no-color", "-detailed-exitcode"]
     raise ValueError(action)
+
 
 
 def _project_logs_dir(project_id: Optional[str]) -> Path:
@@ -943,10 +884,16 @@ def _create_execution(project_id: Optional[str], stack: str, action: str, worker
         "secret_keys": list(_secret_keys_for(provider)),
         "env": {"TF_IN_AUTOMATION": "1"},
     }
+
+    if _policy_enabled(project_id, stack) and action in ("plan", "apply", "destroy"):
+        run_params["policy"] = _policy_config(project_id, stack)
+    try:
+        if _cost_enabled(project_id, stack) and action in ("plan", "apply", "destroy"):
+            run_params["cost"] = _cost_config(project_id, stack, provider)
+    except Exception as _ce:
+        current_app.logger.warning(f"[cost] config build failed for {stack}: {_ce}")
+
     if not worker_id:
-        # Tofu needs the backend-local IaC tree at stack_dir; auto-pin to a
-        # co-located worker (tagged 'local' or 'default') so multi-worker
-        # setups don't dispatch to a remote VM that can't see the files.
         try:
             from services.worker_registry import load_all_workers, is_worker_online
             candidates = []
@@ -995,12 +942,35 @@ def stacks_action(name):
     _cu = getattr(request, "current_user", {}) or {}
     _tb = _cu.get("username") or _cu.get("email") or _cu.get("user_id") or ""
     _tbid = _cu.get("user_id") or ""
+
+    _mutating = action in _cloud_state.MUTATING_ACTIONS
+    _dd = _stack_data_dir(pid, name)
+    if _mutating:
+        _existing = _cloud_state.read_lock(_dd, _get_execution_record, pid)
+        if _existing:
+            return jsonify({
+                "error": f"State is locked by {_existing.get('who')} "
+                         f"({_existing.get('operation')}). Wait for that run to finish, "
+                         f"or force-unlock from the State management panel.",
+                "lock": _existing,
+            }), 409
+        pass
+
     try:
         eid = _create_execution(pid, name, action, worker_id=worker_id, triggered_by=_tb, triggered_by_user_id=_tbid)
     except Exception as e:
         current_app.logger.error(f"[cloud] enqueue {action} for {name} failed: {e}")
         return jsonify({"error": f"Failed to queue run: {e}"}), 500
+    if _mutating:
+        _cloud_state.snapshot_state(_stack_dir(pid, name), _dd,
+                                    actor=_tb or "unknown", reason=f"pre-{action}",
+                                    run_id=eid)
+        _cloud_state.acquire_lock(_dd, actor=_tb or "unknown", operation=action,
+                                  run_id=eid, get_execution=_get_execution_record,
+                                  project_id=pid)
+    _cloud_state.append_audit(_dd, "run.queued", _tb or "unknown", action=action, run_id=eid)
     _save_meta(pid, name, last_action=action, last_status="queued", last_run_id=eid)
+
     return jsonify({
         "ok": True,
         "run_id": eid,
@@ -1111,6 +1081,127 @@ def drift_set(name):
         return jsonify({"error": "Body must include boolean 'enabled'."}), 400
     _save_meta(pid, name, drift_enabled=enabled)
     return jsonify({"ok": True, **_drift_status(pid, name)})
+
+
+# ---------------------------------------------------------------------------
+# Policy-as-code gate (opt-in per stack, disabled by default)
+# ---------------------------------------------------------------------------
+
+try:
+    from services.cloud_policy import (
+        policy_config_from_meta as _policy_config_from_meta,
+        policy_enabled_from_meta as _policy_enabled_from_meta,
+        register_policy_routes as _register_policy_routes,
+    )
+except ImportError:  # pragma: no cover
+    from .cloud_policy import (  # type: ignore
+        policy_config_from_meta as _policy_config_from_meta,
+        policy_enabled_from_meta as _policy_enabled_from_meta,
+        register_policy_routes as _register_policy_routes,
+    )
+
+
+def _policy_enabled(project_id: Optional[str], name: str) -> bool:
+    return _policy_enabled_from_meta(_read_meta(project_id, name))
+
+
+def _policy_config(project_id: Optional[str], name: str) -> Dict[str, Any]:
+    return _policy_config_from_meta(_read_meta(project_id, name))
+
+
+_register_policy_routes(
+    bp,
+    require_auth=require_auth,
+    get_project_id=lambda: _get_project_id(),
+    valid_name=lambda n: _valid_name(n),
+    stack_dir=lambda pid, n: _stack_dir(pid, n),
+    read_meta=lambda pid, n: _read_meta(pid, n),
+    save_meta=lambda pid, n, **kw: _save_meta(pid, n, **kw),
+    project_executions_dir=lambda pid: _project_executions_dir(pid),
+)
+
+
+# ---------------------------------------------------------------------------
+# Cost estimation on plan (opt-out per stack, enabled by default)
+# Implementation lives in services/cloud_cost.py — see that module.
+# ---------------------------------------------------------------------------
+
+try:
+    from services.cloud_cost import (
+        cost_config_from_meta as _cost_config_from_meta,
+        cost_enabled_from_meta as _cost_enabled_from_meta,
+        register_cost_routes as _register_cost_routes,
+    )
+except ImportError:  # pragma: no cover
+    from .cloud_cost import (  # type: ignore
+        cost_config_from_meta as _cost_config_from_meta,
+        cost_enabled_from_meta as _cost_enabled_from_meta,
+        register_cost_routes as _register_cost_routes,
+    )
+
+
+def _cost_enabled(project_id: Optional[str], name: str) -> bool:
+    return _cost_enabled_from_meta(_read_meta(project_id, name))
+
+
+def _cost_config(project_id: Optional[str], name: str, provider: str) -> Dict[str, Any]:
+    return _cost_config_from_meta(_read_meta(project_id, name), provider)
+
+
+_register_cost_routes(
+    bp,
+    require_auth=require_auth,
+    get_project_id=lambda: _get_project_id(),
+    valid_name=lambda n: _valid_name(n),
+    stack_dir=lambda pid, n: _stack_dir(pid, n),
+    read_meta=lambda pid, n: _read_meta(pid, n),
+    save_meta=lambda pid, n, **kw: _save_meta(pid, n, **kw),
+    project_executions_dir=lambda pid: _project_executions_dir(pid),
+    read_stack_provider=lambda pid, n: _read_stack_provider(pid, n),
+)
+
+
+
+
+# ---------------------------------------------------------------------------
+# State management — locking visibility, versioning/rollback, remote backend.
+# ---------------------------------------------------------------------------
+
+try:
+    from services import cloud_state as _cloud_state
+except ImportError:  # pragma: no cover
+    from . import cloud_state as _cloud_state  # type: ignore
+
+
+def _current_actor() -> str:
+    cu = getattr(request, "current_user", {}) or {}
+    return str(cu.get("username") or cu.get("email") or cu.get("user_id") or "unknown")
+
+
+def _get_execution_record(execution_id, project_id=None):
+    try:
+        from services.execution_history import get_execution as _ge
+    except ImportError:  # pragma: no cover
+        return None
+    try:
+        return _ge(execution_id, project_id=project_id or "default")
+    except Exception:
+        return None
+
+
+_cloud_state.register_state_routes(
+    bp,
+    require_auth=require_auth,
+    get_project_id=lambda: _get_project_id(),
+    valid_name=lambda n: _valid_name(n),
+    stack_dir=lambda pid, n: _stack_dir(pid, n),
+    stack_data_dir=lambda pid, n: _stack_data_dir(pid, n),
+    current_actor=_current_actor,
+    get_execution=_get_execution_record,
+)
+
+
+
 
 
 
@@ -1331,7 +1422,7 @@ def stacks_inventory(name):
 @bp.route("/stacks/<name>/state", methods=["GET"])
 @require_auth
 def stacks_state(name):
-    """Inspect local state or the worker snapshot of a remote backend.
+    """Inspect the local terraform.tfstate.
 
     Returns whether state exists, resource count, and a flat list of
     resource addresses (`module.x.hcs_ecs_compute_instance.this[\"foo\"]`).
@@ -1340,16 +1431,12 @@ def stacks_state(name):
     pid = _get_project_id()
     if not _valid_name(name) or not _stack_dir(pid, name).exists():
         return jsonify({"error": "Not found"}), 404
-    stack_dir = _stack_dir(pid, name)
-    local_state = stack_dir / "terraform.tfstate"
-    remote_snapshot = stack_dir / "terraform.tfstate.json"
-    sf = local_state if local_state.exists() else remote_snapshot
+    sf = _stack_dir(pid, name) / "terraform.tfstate"
     if not sf.exists():
         return jsonify({
             "state_present": False, "resource_count": 0, "resources": [],
-            "state_source": "missing",
-            "message": "No local state or remote-backend snapshot is available. Run Init "
-                       "and Refresh State, or restore/import the authoritative state.",
+            "message": "No terraform.tfstate on disk. The local state was never written "
+                       "or has been removed (e.g. data volume not persisted).",
         })
     try:
         state = json.loads(sf.read_text(encoding="utf-8"))
@@ -1375,7 +1462,6 @@ def stacks_state(name):
             addresses.append(f"{module}.{base}" if module else base)
     return jsonify({
         "state_present": True,
-        "state_source": "local" if sf == local_state else "remote_snapshot",
         "resource_count": len(addresses),
         "resources": addresses,
         "serial": state.get("serial"),

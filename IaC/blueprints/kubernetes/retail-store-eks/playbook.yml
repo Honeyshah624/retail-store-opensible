@@ -1,0 +1,4 @@
+---
+# Canonical defaults for direct execution. The OpenSible template renders a
+# configured wrapper around playbooks/retail-store-deploy.yml.
+- import_playbook: ../../../../playbooks/retail-store-deploy.yml

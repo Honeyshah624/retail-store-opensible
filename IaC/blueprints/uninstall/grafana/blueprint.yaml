@@ -1,0 +1,24 @@
+id: uninstall-grafana
+name: Uninstall — Grafana OSS
+group: uninstall
+description: >-
+  Stop grafana-server, purge the Grafana apt/dnf repo + package, and remove /etc/grafana, /var/lib/grafana and
+  /var/log/grafana.
+logo: https://cdn.simpleicons.org/grafana/F46800
+tags:
+  - cleanup
+  - grafana
+  - observability
+author: opensible
+stars: 3
+available: true
+templateId: uninstall-stack
+filenameStem: uninstall-grafana
+entrypoint: playbook.yml
+defaults:
+  stack: grafana
+  purge_data: true
+  remove_packages: true
+  flush_iptables: false
+  reboot_after: false
+  become: true

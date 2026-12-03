@@ -16,6 +16,7 @@ import { Badge, statusToVariant } from "@/components/ui/badge";
 import { TemplateDialog } from "./TemplateDialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { api } from "@/lib/api";
+import { resolveInventoryFiles } from "@/lib/inventory-files";
 
 type Instance = {
   path: string;
@@ -291,10 +292,11 @@ export function TemplateInstancesTable({
       } catch (e) { toast.error((e as Error).message); return; }
     }
     try {
+      const inventoryFiles = await resolveInventoryFiles();
       const res = await api<{ executionId?: string; execution_id?: string }>(
         "POST", `/api/projects/_current/playbooks/${encodeURIComponent(pbId!)}/run`,
         {
-          inventory_files: ["inventory.yml"],
+          inventory_files: inventoryFiles,
           ansible_config: "ansible.cfg",
           play_name: `Template instance: ${inst.filename}`,
           become: true, strategy: "linear",
@@ -461,12 +463,6 @@ export function TemplateInstancesTable({
 
   return (
     <div className="space-y-4">
-      <div className="text-sm text-[var(--color-muted-foreground)]">
-        Every <span className="font-medium text-[var(--color-foreground)]">Save to repo</span> creates an instance here.
-        Click a row to open the job detail, or use the actions to edit, run, duplicate, or delete.
-      </div>
-
-
       {!listQ.isLoading && filteredRows.length === 0 && (
         <Card>
           <CardContent className="p-8 text-center text-sm text-[var(--color-muted-foreground)] flex flex-col items-center gap-2">

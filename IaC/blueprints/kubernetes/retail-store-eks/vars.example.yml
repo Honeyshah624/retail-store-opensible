@@ -1,0 +1,11 @@
+---
+aws_region: ap-south-1
+eks_cluster_name: retail-store-dev-eks
+kubernetes_namespace: default
+retail_store_app_dir: /workspace/opensible/retail-store-sample-app/src/app
+pod_ready_timeout: 600s
+load_balancer_retries: 60
+load_balancer_retry_delay_seconds: 10
+
+# Store this value in group_vars/all/vault.yml with ansible-vault.
+# retail_store_database_password: change-me

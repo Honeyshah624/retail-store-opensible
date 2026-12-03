@@ -1,226 +1,193 @@
-# OpenSible —  Overview for Demo
 
-## One-line introduction
+---
 
-**OpenSible is a single platform for planning, creating, configuring, deploying, monitoring, and safely removing IT infrastructure and applications.**
+<p align="center">
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="https://cdn.opensible.com/banners/opensible_light_logo.svg"
+    />
+    <source
+      media="(prefers-color-scheme: light)"
+      srcset="https://cdn.opensible.com/banners/opensible_dark_logo.svg"
+    />
+    <img
+      src="https://cdn.opensible.com/banners/opensible_dark_logo.svg"
+      alt="OpenSible"
+      width="500"
+    />
+  </picture>
+</p>
 
-It gives teams one visual place to manage work that would otherwise require several tools, command-line steps, and specialist knowledge.
+<p align="center">
+  <strong>GitOps control plane for OpenTofu &amp; Ansible</strong><br />
+  Provision, configure, and deploy across cloud, on-prem, and hybrid environments — self-hosted and forever free.
+</p>
+
+<p align="center">
+  <a href="https://github.com/opensible/opensible/blob/main/LICENSE">
+    <img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License" />
+  </a>
+  <a href="https://github.com/opensible/opensible/releases">
+    <img src="https://img.shields.io/github/v/release/opensible/opensible" alt="Release" />
+  </a>
+  <a href="https://opensible.com">
+    <img src="https://img.shields.io/badge/Website-opensible.com-0ea5e9" alt="Website" />
+  </a>
+  <a href="https://github.com/opensible/opensible/wiki">
+    <img src="https://img.shields.io/badge/Docs-Wiki-10b981" alt="Docs" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://docs.opensible.com/opensiblev1/introduction--philosophy">Introduction</a> ·
+  <a href="https://docs.opensible.com/opensiblev1/architecture-overview">Architecture</a> ·
+  <a href="https://docs.opensible.com/opensiblev1/installation-with-docker">Deploy with Compose</a> ·
+  <a href="https://docs.opensible.com/opensiblev1/5-first-login-and-admin">First Login &amp; Admin Setup</a> ·
+  <a href="https://docs.opensible.com/opensiblev1/3-community-and-support">Help</a>
+</p>
 
 ---
 
 ## What is OpenSible?
 
-OpenSible is an infrastructure and deployment automation platform.
+OpenSible is an open-source unified automation platform for cloud provisioning and infrastructure operations. It combines the best of infrastructure-as-code and configuration management into a single, self-hosted control plane.
 
-In simple terms, it acts like a **control center for IT operations**. From one interface, a team can:
+Provision with OpenTofu, configure with Ansible, manage secrets securely, execute reusable deployment workflows, and automate your entire infrastructure lifecycle through GitOps - version-controlled, repeatable and secure across cloud, on-premises and hybrid environments.
 
-- Create cloud infrastructure.
-- Configure servers and environments.
-- Deploy applications.
-- Organize repeatable workflows.
-- Add approval checkpoints before important changes.
-- Monitor progress and review execution history.
-- Store operational secrets securely.
-- Estimate and review infrastructure costs.
-- Detect differences between the expected and actual environment.
-- Remove an environment safely when it is no longer needed.
+Whether you are a platform engineer, SRE, homelabber or MSP operator, OpenSible gives you a practical way to turn manual infrastructure work into repeatable, reviewable pipelines without surrendering your data to a SaaS vendor.
 
-OpenSible brings infrastructure creation and application deployment into one connected experience.
+![OpenSible Banner](https://cdn.opensible.com/banners/readme-banner.png)
 
 ---
 
-## Why is OpenSible needed?
+## Core Features
 
-Modern application delivery usually involves many separate activities. A team may need to create cloud resources, configure machines, deploy software, manage credentials, monitor execution logs, and coordinate approvals.
-
-Without a central platform, these activities are often spread across:
-
-- Different tools and dashboards.
-- Manual commands and scripts.
-- Individual team members' knowledge.
-- Separate documents and approval messages.
-- Multiple logs that are difficult to follow.
-
-This creates common business problems:
-
-- Deployments take longer and require more coordination.
-- Manual steps increase the chance of mistakes.
-- Processes can be difficult to repeat consistently.
-- It is not always clear who ran a change or whether it succeeded.
-- Important knowledge may remain with only one or two specialists.
-- Provisioned resources may be forgotten and continue generating cost.
-
-OpenSible addresses these problems by turning the process into a visible, controlled, and repeatable workflow.
+- **Multi-cloud provisioning** - deploy to AWS, Google Cloud, Azure, Hetzner Cloud, Cloudflare, ByteDC and existing Kubernetes clusters and more from a single UI and API.
+- **OpenTofu-native** - every stack is rendered as plain OpenTofu code stored in your project, so you can always inspect, edit or run it locally.
+- **Ansible integration** - configure and maintain hosts after provisioning with playbook execution, inventory management and role-based workflows.
+- **Stack blueprints** - bootstrap new infrastructure quickly with pre-built, provider-aware templates for Docker, Kubernetes, observability, databases, CI/CD runners and more.
+- **OpenSible CI/CD** - build multi-stage pipelines that combine OpenTofu provisioning, Ansible configuration, approvals and custom scripts into repeatable, automated workflows.
+- **GitOps-first projects** - sync stacks and playbooks to/from Git and track drift with version-controlled sources.
+- **Secrets and vaults** - encrypt sensitive values at rest, bind them to stacks and playbooks, and rotate credentials without touching source code.
+- **Execution engine** - a dedicated Go worker processes provision, plan, apply, destroy and refresh operations asynchronously, with full logs and history.
+- **Role-based access control** - assign roles to users, limit operations per role, and keep audit trails for compliance and troubleshooting.
+- **Self-hosted** - run everything with Docker Compose on your own server or private cloud; no external platform dependency or paid subscription required.
 
 ---
 
-## The basic purpose of OpenSible
+## Quick start
 
-The purpose of OpenSible is to make infrastructure and application operations:
+The fastest way to run OpenSible is with Docker Compose:
 
-- **Simple** — users work through a visual interface instead of remembering many commands.
-- **Repeatable** — the same approved process can be used every time.
-- **Controlled** — important actions can include review and approval stages.
-- **Visible** — users can see what is running, what succeeded, and what failed.
-- **Reusable** — teams can use standard templates and workflows across projects.
-- **Safer** — credentials, execution history, and destructive operations are handled in a structured way.
+For detailed installation instructions and configuration options, see the **[Deploy with Docker Compose](https://docs.opensible.com/opensiblev1/installation-with-docker)** guide.
 
-OpenSible does not replace the cloud provider. It provides a consistent layer for controlling and automating work across cloud and infrastructure environments.
+### Retail Store on Amazon EKS showcase
 
----
+This repository also packages a complete AWS/EKS demonstration on top of the
+current OpenSible architecture. It adds a guided EKS blueprint, OpenTofu plan
+and apply stages, policy checks, a human approval gate, Ansible orchestration,
+Helmfile application deployment, Kubernetes validation and controlled cleanup.
 
-## How OpenSible connects the delivery journey
+The local worker image includes AWS CLI, `kubectl`, OpenTofu, Ansible, Helm,
+Helmfile, Helm Diff and Conftest. The server and console are built from this
+repository so the custom blueprint and CI/CD screens are available in the UI.
 
-```text
-Business or project requirement
-              ↓
-      Define the environment
-              ↓
-       Review and approve
-              ↓
-      Create infrastructure
-              ↓
-       Configure the platform
-              ↓
-       Deploy the application
-              ↓
-    Monitor status and history
-              ↓
- Safely update or remove resources
+To run the showcase:
+
+```bash
+./scripts/generate-demo-env.sh
+./scripts/demo-preflight.sh
+docker compose up -d --build
 ```
 
-The main value is not only performing each step. The value is connecting all the steps into one understandable journey.
+Open <http://localhost:8089>. Follow the full setup, AWS prerequisites, UI
+walkthrough and cleanup procedure in [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
+For a screen-by-screen explanation, storage model and stakeholder FAQ, see
+[docs/README.md](docs/README.md).
+
+For a presenter-ready walkthrough of the platform and Retail Store EKS PoC,
+use [docs/demo.md](docs/demo.md).
+
+Upgrade provenance and retained customizations are recorded in
+[docs/UPSTREAM_UPGRADE.md](docs/UPSTREAM_UPGRADE.md).
 
 ---
 
-## Key benefits
+## Documentation
 
-### 1. Faster delivery
+The wiki is organized into categories. Read them in order the first time.
 
-Teams can use prepared templates and automated workflows instead of rebuilding the process for every environment.
+- [Welcome](https://docs.opensible.com/opensiblev1/introduction--philosophy) - introduction, product tour, glossary.
+- [Architecture](https://docs.opensible.com/opensiblev1/architecture-overview) - services, storage layout, execution flow, and diagrams.
+- [Deploy with Compose](https://docs.opensible.com/opensiblev1/installation-with-docker) - Deploying with Docker Compose.
+- [First login and admin setup](https://docs.opensible.com/opensiblev1/5-first-login-and-admin) - Initial steps to access the OpenSible console.
+- [Help](https://docs.opensible.com/opensiblev1/3-community-and-support) - troubleshooting, FAQ, community, contributing, license.
 
-### 2. Fewer manual errors
+## OpenSible SBOM
 
-Repeatable automation reduces typing mistakes, missed steps, and differences between environments.
+Software Bill of Materials (SBOM) for OpenSible container images.
 
-### 3. One place for visibility
+Generated in **SPDX JSON** format using [Syft](https://github.com/anchore/syft).
 
-Dashboards, run history, logs, inventory, and status information help users understand what is happening without checking several systems.
+### Example Release
 
-### 4. Better governance
+| Component | Version | SBOM |
+|---|---:|---|
+| Console | `0.1.13` | `opensible-console-0.1.13.spdx.json` |
+| Server | `0.1.9` | `opensible-server-0.1.9.spdx.json` |
+| Worker | `0.1.6` | `opensible-worker-0.1.6.spdx.json` |
 
-Approval stages provide a clear control point before infrastructure is created, changed, or destroyed.
+SBOMs provide supply-chain transparency and support vulnerability, dependency, and license analysis.
 
-### 5. Easier collaboration
-
-Developers, operations teams, managers, and reviewers can follow the same workflow and see the same result.
-
-### 6. Reusable organizational knowledge
-
-Successful deployment practices can be saved as templates, playbooks, and pipelines instead of depending on an individual's memory.
-
-### 7. Improved traceability
-
-Execution history shows which workflow ran, its stages, its result, and the associated logs. This makes troubleshooting and reviews easier.
-
-### 8. Safer credential handling
-
-Operational secrets can be managed centrally instead of being placed directly in scripts or shared informally.
-
-### 9. Better cost awareness
-
-Cost estimation and reporting help teams consider financial impact before and after provisioning infrastructure.
-
-### 10. Complete lifecycle management
-
-OpenSible supports the full journey: create, configure, deploy, observe, update, and destroy. Safe cleanup also helps prevent unused resources from continuing to generate cost.
+> SBOMs are generated from the exact container images published for each release.
 
 ---
 
-## Who benefits from OpenSible?
+## Community and support
 
-### Business and project leaders
+- **Website**: [https://opensible.com](https://opensible.com)
+- **GitHub**: [https://github.com/opensible/opensible](https://github.com/opensible/opensible)
+- **Issues**: [https://github.com/opensible/opensible/issues](https://github.com/opensible/opensible/issues)
+- **Discussions**: [https://github.com/opensible/opensible/discussions](https://github.com/opensible/opensible/discussions)
 
-- Gain clearer visibility into delivery progress.
-- See whether an environment or deployment succeeded.
-- Benefit from approval controls and cost awareness.
+---
+## Sponsors
 
-### Development teams
+Thanks to our sponsors for supporting OpenSible!
 
-- Receive ready and consistent environments faster.
-- Spend less time waiting for repetitive setup activities.
-- Use a standard process to deploy applications.
+<p align="left">
+  <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker" width="90" />
 
-### Operations and platform teams
+</p>
 
-- Automate repeatable infrastructure and configuration work.
-- Manage several projects through a consistent interface.
-- Troubleshoot using centralized logs and run history.
+## Contributors
 
-### Security and governance teams
+<p align="left">
+  <a href="https://github.com/opensible/opensible/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=opensible/opensible" alt="OpenSible contributors" />
+  </a>
+</p>
 
-- Benefit from controlled secrets, approval stages, and traceable executions.
-- Gain a clearer record of operational changes.
+---
+## Contributing
+
+OpenSible is open source and community-driven. Whether you report bugs, propose features, write documentation or submit pull requests, your contribution shapes the roadmap.
+
+Read the [contributing guide](https://github.com/opensible/opensible/blob/main/CONTRIBUTING.md) to get started.
 
 ---
 
-## What will be shown in this demo?
+Notice: For the initial release, AI was used for 60% of this project's development process to speed up tasks such as generating boilerplate code, writing tests, refactoring, and documentation. However, the architecture, design decisions, and implementation still required manual work, testing, and review.
 
-The demo presents the deployment of a retail-store application on Amazon EKS using OpenSible.
+## Follow Us for Updates
 
-The audience will see OpenSible coordinate the process from infrastructure to application:
+Stay updated with OpenSible news, releases, and community updates.
 
-1. Initialize and validate the cloud setup.
-2. Prepare a proposed infrastructure change.
-3. Pause for manual approval.
-4. Create the required AWS and Kubernetes environment.
-5. Deploy the retail-store application.
-6. Display stage-by-stage status and execution logs.
-7. When required, run an approved cleanup workflow that removes the application and its cloud resources.
+LinkedIn: https://www.linkedin.com/showcase/opensible
 
-This demonstrates that OpenSible is not only a provisioning screen. It coordinates the complete operational workflow and provides visibility throughout the lifecycle.
+## License
+
+OpenSible is released under the [AGPL-3.0 License](https://github.com/opensible/opensible/blob/main/LICENSE).
 
 ---
-
-## What the audience should notice during the demo
-
-- A single interface is used throughout the process.
-- The work is divided into clear and understandable stages.
-- Approval is required before a significant action continues.
-- Every stage reports its current status.
-- Detailed logs remain available when investigation is needed.
-- Infrastructure and application deployment are part of one pipeline.
-- The environment can be cleaned up through a controlled destroy workflow.
-
----
-
-## Business value summary
-
-| Business concern | How OpenSible helps |
-|---|---|
-| Delivery is slow | Automates repeatable setup and deployment activities |
-| Processes vary between teams | Provides reusable templates and standard workflows |
-| Changes are difficult to track | Maintains run history, stage status, and logs |
-| Important actions need control | Adds manual approval checkpoints |
-| Specialist knowledge is concentrated | Turns working practices into reusable automation |
-| Credentials are shared unsafely | Provides centralized secret management |
-| Cloud resources may be forgotten | Supports inventory, cost awareness, and controlled cleanup |
-| Multiple tools create confusion | Provides one operational control plane |
-
----
-
-## Suggested 60-second opening script
-
-> Today I am demonstrating OpenSible, a unified platform for infrastructure and application automation. In a traditional process, creating a cloud environment and deploying an application can require several tools, manual commands, approvals, and handovers between teams. OpenSible brings those activities into one visible and repeatable workflow.
->
-> In this demo, we will use OpenSible to manage the lifecycle of a retail-store application on Amazon EKS. You will see the infrastructure stages, a manual approval checkpoint, application deployment, live execution status, and centralized logs. OpenSible can also run a controlled cleanup workflow when the environment is no longer required.
->
-> The main benefit is simple: faster and more consistent delivery, with better visibility, governance, traceability, and less dependence on manual operations.
-
----
-
-## Final takeaway
-
-**OpenSible turns complex infrastructure and deployment activities into a controlled, repeatable, and visible business process.**
-
-It helps organizations deliver environments and applications faster while improving consistency, collaboration, governance, and operational confidence.
