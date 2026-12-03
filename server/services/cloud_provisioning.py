@@ -1422,7 +1422,7 @@ def stacks_inventory(name):
 @bp.route("/stacks/<name>/state", methods=["GET"])
 @require_auth
 def stacks_state(name):
-    """Inspect the local terraform.tfstate.
+    """Inspect the current local or pulled remote-state snapshot.
 
     Returns whether state exists, resource count, and a flat list of
     resource addresses (`module.x.hcs_ecs_compute_instance.this[\"foo\"]`).
@@ -1431,12 +1431,22 @@ def stacks_state(name):
     pid = _get_project_id()
     if not _valid_name(name) or not _stack_dir(pid, name).exists():
         return jsonify({"error": "Not found"}), 404
-    sf = _stack_dir(pid, name) / "terraform.tfstate"
-    if not sf.exists():
+    stack_dir = _stack_dir(pid, name)
+    # Local backends write terraform.tfstate. Remote backends do not; the
+    # worker persists `tofu state pull` as terraform.tfstate.json so the UI can
+    # still report the authoritative serial and tracked resources.
+    sf = next(
+        (candidate for candidate in (
+            stack_dir / "terraform.tfstate",
+            stack_dir / "terraform.tfstate.json",
+        ) if candidate.exists()),
+        None,
+    )
+    if sf is None:
         return jsonify({
             "state_present": False, "resource_count": 0, "resources": [],
-            "message": "No terraform.tfstate on disk. The local state was never written "
-                       "or has been removed (e.g. data volume not persisted).",
+            "message": "No local state or pulled remote-state snapshot was found. "
+                       "Run Refresh State or re-import existing resources.",
         })
     try:
         state = json.loads(sf.read_text(encoding="utf-8"))
