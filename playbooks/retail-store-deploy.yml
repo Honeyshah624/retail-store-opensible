@@ -7,4 +7,9 @@
   tasks:
     - name: Run the shared Retail Store EKS deployment tasks
       ansible.builtin.include_tasks:
-        file: tasks/retail-store-deploy.yml
+        # OpenSible stages a copy of this playbook under runtime/generated_playbooks.
+        file: >-
+          {{ lookup('ansible.builtin.first_found', [
+            playbook_dir ~ '/tasks/retail-store-deploy.yml',
+            playbook_dir ~ '/../../repo/playbooks/tasks/retail-store-deploy.yml'
+          ]) }}
