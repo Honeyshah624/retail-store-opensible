@@ -17,6 +17,7 @@ tagged_resource_types := {
 allowed_node_instance_types := {
   "t3.medium",
   "t3.large",
+  "m7i-flex.large",
 }
 
 deny contains message if {
